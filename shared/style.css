@@ -253,6 +253,7 @@ table,
 .stage-debug-hud,
 .snap-count,
 .course-code,
+.course-thread,
 .paper-meta,
 .paper-year,
 .card .no,
@@ -269,7 +270,6 @@ table,
 .paper-abstract-card,
 .paper-eq-card,
 .contact-card,
-.course-card,
 .math-block {
     background: linear-gradient(
         165deg,
@@ -1148,89 +1148,264 @@ html.hyperspace-reduced-fade #stage-canvas {
 
 /* ---------- Course & Paper cards ---------- */
 .course-grid {
-    display: flex;
-    flex-direction: row;
-    flex-wrap: nowrap;
-    align-items: stretch;
-    gap: 16px;
+    display: grid;
+    grid-auto-flow: column;
+    grid-auto-columns: calc((100% - 36px) / 3);
+    gap: 18px;
     width: 100%;
-    max-width: 100%;
-    margin-top: 10px;
     overflow-x: auto;
     overflow-y: hidden;
-    padding: 4px 24px 10px 2px;
+    scroll-snap-type: x mandatory;
+    scroll-behavior: smooth;
+    padding: 6px 0 12px;
     box-sizing: border-box;
     scrollbar-width: none;
-    -ms-overflow-style: none;
     -webkit-overflow-scrolling: touch;
-    scroll-snap-type: x proximity;
-    -webkit-mask-image: linear-gradient(to right, #000 0%, #000 94%, transparent 100%);
-    mask-image: linear-gradient(to right, #000 0%, #000 94%, transparent 100%);
     cursor: grab;
+    pointer-events: auto;
 }
-.course-grid:active { cursor: grabbing; }
-.course-grid::-webkit-scrollbar { display: none; width: 0; height: 0; }
+.course-grid::-webkit-scrollbar {
+    display: none;
+    width: 0;
+    height: 0;
+}
+.course-grid:active {
+    cursor: grabbing;
+}
+@media (max-width: 1080px) {
+    .course-grid {
+        grid-auto-columns: calc((100% - 18px) / 2);
+    }
+}
+@media (max-width: 680px) {
+    .course-grid {
+        grid-auto-columns: 88%;
+    }
+}
 
 .course-card {
-    flex: 0 0 clamp(290px, 30vw, 360px);
+    background: rgba(11, 13, 17, 0.94);
+    border: 1px solid rgba(255, 255, 255, 0.085);
+    border-radius: 10px;
+    padding: 20px 22px 18px;
+    min-height: 410px;
     scroll-snap-align: start;
-    padding: 16px 18px;
-    border-radius: 14px;
     display: flex;
     flex-direction: column;
-    gap: 6px;
+    position: relative;
+    transition: border-color 220ms ease, transform 220ms ease, background 220ms ease;
+    overflow: hidden;
     box-sizing: border-box;
 }
-.course-card-head {
+.course-card:hover {
+    border-color: rgba(255, 255, 255, 0.22);
+    transform: translateY(-2px);
+}
+.course-card-top {
     display: flex;
     align-items: center;
     justify-content: space-between;
-    gap: 12px;
+    gap: 10px;
+    font-family: var(--mono);
+    font-size: 10.5px;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: rgba(255, 255, 255, 0.44);
 }
-.course-code {
-    font: 700 12.5px var(--mono);
-    color: var(--a-text);
-    letter-spacing: 0.06em;
+.course-thread {
+    white-space: nowrap;
 }
-.course-card h3 {
-    margin: 0;
-    font-size: 15px;
-    font-weight: 700;
-    line-height: 1.25;
+.course-track-meta {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    text-transform: none;
+    letter-spacing: 0.02em;
 }
-.course-card p {
-    color: var(--fg-muted);
-    font-size: 12.5px;
-    line-height: 1.55;
-    margin: 0;
+.course-dot {
+    width: 5px;
+    height: 5px;
+    border-radius: 50%;
+    background: var(--course-accent, #7ec8bd);
+    display: inline-block;
+    flex-shrink: 0;
 }
-.course-card .pill {
-    font-size: 11.5px !important;
+.course-corner-plus {
+    align-self: flex-end;
+    margin-top: 6px;
+    font-family: var(--mono);
+    font-size: 12px;
+    line-height: 1;
+    color: rgba(255, 255, 255, 0.34);
+    user-select: none;
 }
-.course-card .eq {
-    padding: 6px 10px;
-    border-radius: 8px;
-    margin: 4px 0;
-    font-size: 0.85rem;
+.course-visual-wrap {
+    height: 185px;
+    width: 100%;
+    margin: 2px 0 12px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    position: relative;
+}
+.course-visual-canvas {
+    width: 100%;
+    height: 100%;
+    display: block;
+}
+.course-math-tag {
+    font-family: "KaTeX_Math", "KaTeX_Main", Georgia, serif;
+    font-size: 11px;
+    color: rgba(255, 255, 255, 0.42);
+    margin-bottom: 10px;
     overflow-x: auto;
-    max-width: 100%;
-    background: rgba(6, 9, 15, 0.78);
-    border: 1px solid rgba(255, 255, 255, 0.06);
+    scrollbar-width: none;
+    white-space: nowrap;
+}
+.course-math-tag::-webkit-scrollbar {
+    display: none;
+}
+.course-math-tag .katex {
+    font-size: 0.9em;
+    color: rgba(255, 255, 255, 0.48);
+}
+.course-math-tag .katex-display {
+    margin: 0;
+    text-align: left;
+}
+.course-title {
+    font-family: var(--sans, "Space Grotesk", "Inter", system-ui, sans-serif);
+    font-size: clamp(1.2rem, 1.7vw, 1.5rem);
+    font-weight: 500;
+    line-height: 1.2;
+    letter-spacing: -0.02em;
+    color: #f4f6fa;
+    margin: 0 0 10px;
+}
+.course-desc {
+    font-size: 0.84rem;
+    line-height: 1.55;
+    color: rgba(255, 255, 255, 0.56);
+    margin: 0 0 16px;
+}
+.course-brief {
+    margin: 4px 0 14px;
+    padding-top: 12px;
+    border-top: 1px solid rgba(255, 255, 255, 0.08);
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+}
+.course-brief[hidden] {
+    display: none;
 }
 .course-topics {
     display: flex;
     flex-wrap: wrap;
-    gap: 4px;
-    margin-top: 4px;
+    gap: 6px;
 }
 .course-topics span {
-    font: 500 11px var(--mono);
+    font: 500 10.5px var(--mono);
     letter-spacing: 0.03em;
-    padding: 2px 7px;
+    padding: 3px 8px;
     border-radius: 5px;
-    background: color-mix(in srgb, rgb(var(--a)) 9%, rgba(10, 14, 22, 0.88));
-    color: var(--fg);
-    border: 1px solid rgba(var(--a), 0.2);
+    background: rgba(255, 255, 255, 0.04);
+    color: rgba(255, 255, 255, 0.72);
+    border: 1px solid rgba(255, 255, 255, 0.09);
+}
+.course-proj-link {
+    font-size: 11.5px;
+    color: var(--course-accent, #7ec8bd);
+    text-decoration: none;
+    font-family: var(--mono);
+}
+.course-proj-link:hover {
+    text-decoration: underline;
+}
+.course-card-foot {
+    margin-top: auto;
+    padding-top: 12px;
+}
+.course-brief-toggle {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    width: 100%;
+    background: none;
+    border: 0;
+    padding: 0;
+    cursor: pointer;
+    color: rgba(255, 255, 255, 0.72);
+    font-size: 0.78rem;
+    font-family: var(--sans, "Inter", sans-serif);
+    transition: color 180ms ease;
+}
+.course-brief-toggle:hover {
+    color: #ffffff;
+}
+.course-foot-label {
+    text-align: left;
+}
+.course-foot-plus {
+    width: 30px;
+    height: 30px;
+    border-radius: 50%;
+    border: 1px solid rgba(255, 255, 255, 0.16);
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 15px;
+    font-weight: 300;
+    color: rgba(255, 255, 255, 0.72);
+    transition: transform 220ms ease, border-color 220ms ease, color 220ms ease;
+}
+.course-brief-toggle[aria-expanded="true"] .course-foot-plus {
+    transform: rotate(45deg);
+    border-color: var(--course-accent, #7ec8bd);
+    color: var(--course-accent, #7ec8bd);
+}
+
+html[data-theme="light"] .course-card {
+    background: rgba(255, 255, 255, 0.94);
+    border-color: rgba(15, 23, 42, 0.12);
+    color: #0f172a;
+}
+html[data-theme="light"] .course-card:hover {
+    border-color: rgba(15, 23, 42, 0.28);
+}
+html[data-theme="light"] .course-card-top {
+    color: rgba(15, 23, 42, 0.54);
+}
+html[data-theme="light"] .course-corner-plus {
+    color: rgba(15, 23, 42, 0.38);
+}
+html[data-theme="light"] .course-math-tag,
+html[data-theme="light"] .course-math-tag .katex {
+    color: rgba(15, 23, 42, 0.56);
+}
+html[data-theme="light"] .course-title {
+    color: #0f172a;
+}
+html[data-theme="light"] .course-desc {
+    color: rgba(15, 23, 42, 0.68);
+}
+html[data-theme="light"] .course-brief {
+    border-top-color: rgba(15, 23, 42, 0.1);
+}
+html[data-theme="light"] .course-topics span {
+    background: rgba(15, 23, 42, 0.04);
+    color: rgba(15, 23, 42, 0.78);
+    border-color: rgba(15, 23, 42, 0.12);
+}
+html[data-theme="light"] .course-brief-toggle {
+    color: rgba(15, 23, 42, 0.74);
+}
+html[data-theme="light"] .course-brief-toggle:hover {
+    color: #0f172a;
+}
+html[data-theme="light"] .course-foot-plus {
+    border-color: rgba(15, 23, 42, 0.2);
+    color: rgba(15, 23, 42, 0.74);
 }
 
 .paper-meta {
@@ -1787,14 +1962,6 @@ a.contact-value:hover {
 
 /* ---------- Responsive ---------- */
 @media (max-width: 900px) {
-    .course-grid {
-        margin-left: -18px;
-        margin-right: -18px;
-        width: calc(100% + 36px);
-        padding-left: 18px;
-        padding-right: 18px;
-    }
-    .course-grid,
     .hero-eq .eq-body,
     .snap-eq .eq-body,
     .paper-eq {
@@ -1865,7 +2032,6 @@ a.contact-value:hover {
     .paper-abstract-card,
     .paper-eq-card,
     .contact-card,
-    .course-card,
     .math-block {
         -webkit-backdrop-filter: none;
         backdrop-filter: none;
@@ -1899,7 +2065,6 @@ a.contact-value:hover {
 @media (max-width: 680px) {
     .nav-live { display: none; }
     .links a { padding: 6px 8px; font-size: 12px; }
-    .course-card { flex: 0 0 clamp(270px, 82vw, 340px); }
     /* Keep HUD within thumb reach and prevent overflow on 375px viewports */
     .kw-stage-hud {
         bottom: max(12px, env(safe-area-inset-bottom));
@@ -2317,7 +2482,6 @@ p, li { text-wrap: pretty; }
     .paper-abstract-card,
     .paper-eq-card,
     .contact-card,
-    .course-card,
     .math-block { background: var(--glass-solid); }
 }
 
@@ -2328,7 +2492,6 @@ p, li { text-wrap: pretty; }
     .paper-abstract-card,
     .paper-eq-card,
     .contact-card,
-    .course-card,
     .math-block {
         background: var(--glass-solid);
         -webkit-backdrop-filter: none;
@@ -2678,6 +2841,12 @@ html[data-layout="callout"] .kw-col.l:has(.course-grid) {
     grid-column: 1 / -1;
     max-width: 100%;
     width: 100%;
+    align-items: stretch !important;
+    pointer-events: auto;
+}
+html[data-layout="callout"] .course-card,
+html[data-layout="callout"] .course-brief-toggle {
+    pointer-events: auto;
 }
 
 /* Sleek flat glass HUD aesthetic */
@@ -3546,11 +3715,21 @@ html[data-life-mode="simple"] .hero .snap-cue {
 }
 
 /* ---------- Phase 5: Reticle Cursor, Stage HUD, Scrubber & Dot Rail ---------- */
-#kw-cursor {
+#kw-cursor,
+#kw-cursor-trail {
     display: none;
 }
 
 @media (hover: hover) and (pointer: fine) {
+    #kw-cursor-trail {
+        display: block;
+        position: fixed;
+        inset: 0;
+        width: 100%;
+        height: 100%;
+        pointer-events: none;
+        z-index: 9997;
+    }
     #kw-cursor {
         display: block;
         position: fixed;
@@ -3628,7 +3807,8 @@ html[data-life-mode="simple"] .hero .snap-cue {
 }
 
 @media (prefers-reduced-motion: reduce) {
-    #kw-cursor {
+    #kw-cursor,
+    #kw-cursor-trail {
         display: none !important;
     }
     .snap-dots::after {
@@ -4021,6 +4201,35 @@ html[data-life-mode="simple"] .hero .snap-cue {
     color: rgba(190, 208, 240, 0.78);
     margin-top: 6px;
     text-align: right;
+}
+
+/* Bottom-right Laniakea intro equation HUD */
+.kw-eq-hud--laniakea {
+    position: absolute;
+    right: clamp(18px, 2.8vw, 38px);
+    bottom: clamp(22px, 3vh, 34px);
+    z-index: 25;
+    margin: 0;
+    padding: 9px 13px;
+    max-width: min(500px, calc(100vw - 36px));
+}
+
+.kw-eq-hud--laniakea .kw-eq-row {
+    font-size: clamp(0.8rem, 1.05vw, 0.94rem);
+}
+
+@media (max-width: 680px) {
+    .kw-eq-hud--laniakea {
+        right: 12px;
+        left: 12px;
+        bottom: max(12px, env(safe-area-inset-bottom));
+        width: auto;
+        max-width: none;
+        padding: 7px 10px;
+    }
+    .kw-eq-hud--laniakea .kw-eq-row {
+        font-size: 0.76rem;
+    }
 }
 
 .snap-section:has(.kw-eq-hud) .hero-eq.snap-eq,

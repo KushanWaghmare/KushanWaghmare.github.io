@@ -395,6 +395,7 @@
         this.fromIndex = 0;
         this.jumpTime = 0.0;
         this._midpointSwapped = false;
+        this._stagePrecompiled = false;
         this._fastForwarded = false;
         this._onComplete = null;
         this._customSwapFn = null;
@@ -490,6 +491,22 @@
         var secs = this._getSections();
         if (secs[idx] && secs[idx].id) return secs[idx].id;
         return HUB_SECTION_IDS[idx] || "intro";
+    };
+
+    HyperspaceJourneyController.prototype._getSectionSimKey = function (idx) {
+        var secs = this._getSections();
+        if (secs[idx] && secs[idx].dataset && secs[idx].dataset.sim) {
+            return secs[idx].dataset.sim;
+        }
+        var id = this._getSectionId(idx);
+        if (id === "intro") return "hub:intro";
+        if (id === "about-contact") return "hub:contact";
+        if (id && id.indexOf("domain-") === 0) return "hub:" + id;
+        return null;
+    };
+
+    HyperspaceJourneyController.prototype._getStageManager = function () {
+        return root.STAGE_MANAGER || (root.KW && root.KW.STAGE_MANAGER) || null;
     };
 
     HyperspaceJourneyController.prototype._computeLookAtQuat = function (fromPos, targetPos) {
@@ -674,6 +691,10 @@
     };
 
     HyperspaceJourneyController.prototype._setSimIngress = function (zOffset, scale, opacity) {
+        var sm = this._getStageManager();
+        if (sm && typeof sm.setIngress === "function") {
+            sm.setIngress(zOffset, scale, opacity);
+        }
         if (typeof window !== "undefined" && window.THREAD_STAGE && typeof window.THREAD_STAGE.setSimIngress === "function") {
             window.THREAD_STAGE.setSimIngress(zOffset, scale, opacity);
         } else if (typeof document !== "undefined") {
@@ -723,12 +744,14 @@
 
     HyperspaceJourneyController.prototype.syncToCurrentPage = function () {
         if (this._disposed) return;
+        var sm = this._getStageManager();
         if (!this.isHubActive()) {
             this.isTransitioning = false;
             this.warpFactor = 0.0;
             this._setOverlayVisibility(false, false, false);
             this._setUiOpacity(null);
             this._setSimIngress(0.0, 1.0, 1.0);
+            if (sm && typeof sm.activate === "function") sm.activate(null);
             if (typeof document !== "undefined" && document.documentElement) {
                 document.documentElement.classList.remove("hyperspace-active");
             }
@@ -747,6 +770,9 @@
         this.targetIndex = idx;
         if (!this.isTransitioning) {
             this.warpFactor = 0.0;
+            if (sm && typeof sm.activate === "function") {
+                sm.activate(this._getSectionSimKey(idx));
+            }
         }
         this._setSimIngress(0.0, 1.0, 1.0);
 
@@ -790,6 +816,7 @@
         this.fromIndex = this.currentIndex;
         this.targetIndex = clampedTarget;
         this._midpointSwapped = false;
+        this._stagePrecompiled = false;
         this._fastForwarded = false;
         this._customSwapFn = opts && typeof opts.onMidpointSwap === "function" ? opts.onMidpointSwap : null;
         this._onComplete = opts && typeof opts.onComplete === "function" ? opts.onComplete : null;
@@ -893,6 +920,11 @@
             this._setSimIngress(-180.0, 0.25, 0.0);
         }
 
+        var sm = this._getStageManager();
+        if (sm && typeof sm.activate === "function") {
+            sm.activate(this._getSectionSimKey(idx));
+        }
+
         if (typeof root.KW === "object") {
             root.KW._secIdx = idx;
         }
@@ -983,6 +1015,15 @@
             this._timelineOpts.toPage0 = this.targetIndex === 0;
             var st = evaluateTimeline(this.jumpTime, this._timelineOpts, this._timelineOut);
             this.warpFactor = st.warpFactor;
+
+            // Pre-compile destination custom 3D stage shaders during t = 1.0s-2.5s warp entry
+            if (st.t >= 1.0 && st.t <= 2.5 && !this._stagePrecompiled) {
+                this._stagePrecompiled = true;
+                var smPre = this._getStageManager();
+                if (smPre && typeof smPre.precompile === "function") {
+                    smPre.precompile(this._getSectionSimKey(this.targetIndex));
+                }
+            }
 
             // Exact midpoint DOM & simulation hot-swap at t = 5.0s
             if (st.shouldSwap && !this._midpointSwapped) {

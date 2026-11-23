@@ -437,6 +437,9 @@ const paperDetailPage = (p) => {
     </section>`;
 };
 
+const COURSE_ACCENTS = ["#7ec8bd", "#8c96d8", "#c8b482"];
+const COURSE_VISUALS = ["ellipses", "wave-surface", "ruled-saddle", "torus-rings", "lissajous", "phase-flow"];
+
 const coursesPage = () => {
     const tracks = SITE.courses || [];
     return `
@@ -465,23 +468,34 @@ const coursesPage = () => {
             <h2 class="snap-title" data-reveal style="font-size:clamp(24px, 3.2vw, 42px)">${tr.degree}</h2>
             <p class="lead snap-lead" data-reveal>${tr.blurb}</p>
             <div class="course-grid" data-reveal>
-                ${tr.items.map((item) => `
-                <div class="course-card glass" style="--a:var(--rgb-${tr.domain})">
-                    <div class="course-card-head">
-                        <span class="course-code">${item.code}</span>
-                        <span class="tag-status">${item.status}</span>
+                ${tr.items.map((item, idx) => {
+                    const accent = COURSE_ACCENTS[(i * 3 + idx) % COURSE_ACCENTS.length];
+                    const visual = COURSE_VISUALS[(i * 3 + idx) % COURSE_VISUALS.length];
+                    return `
+                <article class="course-card" data-course-visual="${visual}" style="--course-accent:${accent}">
+                    <div class="course-card-top">
+                        <span class="course-thread">${item.code} / ${String(idx + 1).padStart(2, "0")}</span>
+                        <span class="course-track-meta"><i class="course-dot" aria-hidden="true"></i>${item.status}</span>
                     </div>
-                    <h3>${item.title}</h3>
-                    <p>${item.desc}</p>
-                    <div class="eq glass" style="padding:10px 14px;border-radius:10px;margin:4px 0">$$${item.eq}$$</div>
-                    <div class="course-topics">
-                        ${item.topics.map(t => `<span>${t}</span>`).join("")}
+                    <span class="course-corner-plus" aria-hidden="true">+</span>
+                    <div class="course-visual-wrap">
+                        <canvas class="course-visual-canvas" data-visual="${visual}" data-accent="${accent}" aria-hidden="true"></canvas>
                     </div>
-                    ${item.relatedProject ? `
-                    <div style="margin-top:auto;padding-top:10px">
-                        <a href="project.html?p=${item.relatedProject}" class="pill" style="font-size:11px">Inspect Project Application →</a>
-                    </div>` : ""}
-                </div>`).join("")}
+                    <div class="course-math-tag">$$${item.eq}$$</div>
+                    <h3 class="course-title">${item.title}</h3>
+                    <p class="course-desc">${item.desc}</p>
+                    <div class="course-brief" hidden>
+                        <div class="course-topics">${item.topics.map(t => `<span>${t}</span>`).join("")}</div>
+                        ${item.relatedProject ? `<a href="project.html?p=${item.relatedProject}" class="course-proj-link">Inspect Project Application →</a>` : ""}
+                    </div>
+                    <div class="course-card-foot">
+                        <button type="button" class="course-brief-toggle" aria-expanded="false">
+                            <span class="course-foot-label">Open course brief</span>
+                            <span class="course-foot-plus" aria-hidden="true">+</span>
+                        </button>
+                    </div>
+                </article>`;
+                }).join("")}
             </div>
         </div>
         <div class="sim-tag" aria-hidden="true">${SLIDE_SIMS["track:" + tr.track].caption}</div>
@@ -612,7 +626,10 @@ const buildHTML = ({ filename, domain, pageType, title, desc, mainContent }) => 
     <!-- Hyperspace & Spacecraft Overlay Engine -->
     <script defer src="https://cdn.jsdelivr.net/npm/three@0.149.0/build/three.min.js"></script>
     <script defer src="https://cdn.jsdelivr.net/npm/three@0.147.0/examples/js/loaders/GLTFLoader.js"></script>
-    <script defer src="https://cdn.jsdelivr.net/npm/three@0.147.0/examples/js/loaders/DRACOLoader.js"></script>
+    <script defer src="https://cdn.jsdelivr.net/npm/three@0.147.0/examples/js/loaders/DRACOLoader.js"></script>${pageType === "hub" ? `
+    <!-- Modular Section 3D Stages -->
+    <script defer src="shared/simulations/stages/StageManager.js?v=${STYLE_VER}"></script>
+    <script defer src="shared/simulations/stages/CliffordPolytopeStage.js?v=${STYLE_VER}"></script>` : ""}
     <script defer src="shared/simulations/hyperspace/HyperspaceEngine.js?v=${STYLE_VER}"></script>
     <script defer src="shared/simulations/hyperspace/SpacecraftController.js?v=${STYLE_VER}"></script>
     <script defer src="shared/simulations/hyperspace/HyperspaceAudio.js?v=${STYLE_VER}"></script>

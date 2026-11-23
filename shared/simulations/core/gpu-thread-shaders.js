@@ -180,6 +180,11 @@ void main() {
         col = mix(col, shifted * (colLum / shiftedLum), 0.35);
     }
 
+    float depthAlpha = clamp(19.0 / (dist + 6.5), 0.16, 1.0) * (1.0 - fogFactor * 0.45);
+    float twWave = 0.70 * sin(uTime * (1.5 + 2.4 * aSeed.z) + aSeed.w * 6.2831853)
+                 + 0.30 * sin(uTime * (3.3 + 4.1 * aSeed.y) + aSeed.x * 6.2831853);
+    float twinkle = mix(1.0, 0.86 + 0.14 * twWave, uTwinkle);
+
     // Conserve energy when stretched into a long streak so thin fast streaks stay crisp, not blown out
     float energyNorm = clamp(baseSize / max(1.0, baseSize + streakLen * 0.35), 0.28, 1.0);
     vAlpha = depthAlpha * twinkle * energyNorm * uTrailGain;
@@ -1637,6 +1642,154 @@ void main() {
 }
 `;
 
+    /* 11. Laniakea IllustrisTNG Volumetric Gas Continuum Plane (sub-bloom, co-registered 3D manifold) */
+    const VS_LK_VOLUMETRIC = `#version 300 es
+precision highp float;
+
+layout(location = 0) in vec2 aUV;
+
+uniform mat4 uViewProj;
+uniform vec4 uLkRot;      // (cy, sy, cp, sp)
+uniform vec4 uLkXform;    // (ox, oy, oz, scale)
+uniform vec4 uLkFrame;    // (lgU, lgV, aspect, portrait)
+uniform vec4 uLkLens;     // (wx, wy, thE2, k)
+
+out vec2 vUV;
+
+float lkZ(float u, float v) {
+    return 0.17 * sin(3.1 * u + 1.3 * v + 0.7)
+         + 0.12 * sin(5.3 * v - 2.1 * u + 2.0)
+         + 0.08 * sin(8.2 * u + 4.4 * v + 4.1);
+}
+
+void main() {
+    vUV = aUV;
+    vec3 loc;
+    if (uLkFrame.w > 0.5) {
+        loc.x = aUV.y - uLkFrame.y;
+        loc.y = -(aUV.x - uLkFrame.x) * uLkFrame.z;
+    } else {
+        loc.x = (aUV.x - uLkFrame.x) * uLkFrame.z;
+        loc.y = uLkFrame.y - aUV.y;
+    }
+    loc.z = lkZ(aUV.x, aUV.y) - lkZ(uLkFrame.x, uLkFrame.y) - 0.015;
+
+    vec3 scaled = loc * uLkXform.w;
+    float x1 = scaled.x * uLkRot.x + scaled.z * uLkRot.y;
+    float z1 = -scaled.x * uLkRot.y + scaled.z * uLkRot.x;
+    float y2 = scaled.y * uLkRot.z - z1 * uLkRot.w;
+    float z2 = scaled.y * uLkRot.w + z1 * uLkRot.z;
+    vec3 worldPos = uLkXform.xyz + vec3(x1, y2, z2);
+
+    if (uLkLens.z > 0.0) {
+        vec2 rVec = worldPos.xy - uLkLens.xy;
+        float r2 = dot(rVec, rVec);
+        float lk = min(1.3, (uLkLens.z * uLkLens.w * 0.95) / (r2 + uLkLens.z * 0.25));
+        worldPos.xy += rVec * lk;
+    }
+
+    gl_Position = uViewProj * vec4(worldPos, 1.0);
+}
+`;
+
+    const FS_LK_VOLUMETRIC = `#version 300 es
+precision highp float;
+
+in vec2 vUV;
+out vec4 fragColor;
+
+uniform sampler2D uDensityTex;
+uniform vec4 uLkFrame;      // (lgU, lgV, aspect, portrait)
+uniform vec4 uLkParams;     // (dw, warp, centredScale, vw)
+uniform float uTime;
+uniform float uOpacity;
+uniform float uBloomThreshold;
+uniform float uIsLight;
+
+float hash21(vec2 p) {
+    p = fract(p * vec2(123.34, 456.21));
+    p += dot(p, p + 45.32);
+    return fract(p.x * p.y);
+}
+
+float noise2(vec2 p) {
+    vec2 i = floor(p);
+    vec2 f = fract(p);
+    vec2 u = f * f * (3.0 - 2.0 * f);
+    float a = hash21(i);
+    float b = hash21(i + vec2(1.0, 0.0));
+    float c = hash21(i + vec2(0.0, 1.0));
+    float d = hash21(i + vec2(1.0, 1.0));
+    return mix(mix(a, b, u.x), mix(c, d, u.x), u.y);
+}
+
+float fbm3(vec2 p) {
+    float v = 0.54 * noise2(p);
+    p = p * 2.04 + vec2(11.3, 7.1);
+    v += 0.30 * noise2(p);
+    p = p * 2.08 + vec2(5.7, 13.9);
+    return v + 0.16 * noise2(p);
+}
+
+void main() {
+    if (uOpacity <= 0.002 || uIsLight > 0.5) discard;
+
+    // Vignette & strict boundary fade so trailing density rows never bleed
+    vec2 dv = vec2((vUV.x - 0.56) / 0.64, (vUV.y - 0.50) / 0.60);
+    float vig = smoothstep(1.0, 0.66, length(dv)) * smoothstep(0.0, 0.26, vUV.x);
+    float edgeMask = smoothstep(0.0, 0.04, vUV.x) * smoothstep(1.0, 0.96, vUV.x)
+                   * smoothstep(0.0, 0.04, vUV.y) * smoothstep(0.92, 0.84, vUV.y);
+    float mask = vig * edgeMask;
+    if (mask <= 0.002) discard;
+
+    vec2 p = vec2(vUV.x * uLkFrame.z, vUV.y);
+    float t = uTime * 0.018;
+
+    // Multi-layered low-frequency FBM gas clouds + wispy cosmic-web tendrils
+    float nBroad = fbm3(p * 3.8 + vec2(t, -t * 0.7));
+    float nFine = fbm3(p * 8.6 + vec2(-t * 1.1, t * 0.8) + nBroad * 0.55);
+    float filament = 1.0 - abs(nFine * 2.0 - 1.0);
+    filament = filament * filament;
+
+    vec2 uvWarped = clamp(vUV + (vec2(nBroad, nFine) - 0.5) * 0.010, vec2(0.01), vec2(0.99, 0.91));
+    float dSqrt = texture(uDensityTex, uvWarped).r;
+    float dLin = dSqrt * dSqrt;
+
+    // Two-layer volumetric density: broad diffuse halo + crisp web filaments
+    float gasBroad = pow(max(0.0, dSqrt), 0.85) * (0.45 + 0.55 * nBroad);
+    float gasWeb = (0.45 * dSqrt + 0.55 * dLin) * (0.45 + 0.85 * filament);
+    float gas = (0.48 * gasBroad + 0.52 * gasWeb) * mask;
+    if (gas <= 0.002) discard;
+
+    // Doppler-calibrated volumetric palette: amber-gold Great Attractor basin -> deep cyan/cobalt outer web
+    vec2 rBasin = vec2((vUV.x - 0.54) * uLkFrame.z, vUV.y - 0.34);
+    float basinDist = length(rBasin);
+    float coolT = smoothstep(0.16, 0.62, basinDist);
+    vec3 warmCol = vec3(0.96, 0.48, 0.09);
+    vec3 cyanCol = vec3(0.14, 0.56, 0.92);
+    vec3 cobaltCol = vec3(0.08, 0.24, 0.78);
+    vec3 outerCol = mix(cyanCol, cobaltCol, smoothstep(0.42, 0.85, basinDist));
+    vec3 gasCol = mix(warmCol, outerCol, coolT);
+
+    float dw = uLkParams.x;
+    float warp = clamp(uLkParams.y, 0.0, 1.0);
+    float centredScale = uLkParams.z;
+    float vw = uLkParams.w;
+
+    // Subtle interactive mode modulation
+    gasCol = mix(gasCol, vec3(1.00, 0.56, 0.14), dw * smoothstep(0.18, 0.65, dSqrt) * 0.45);
+    gasCol = mix(gasCol, vec3(0.20, 0.72, 1.00), vw * 0.28);
+
+    float warpFade = 1.0 - smoothstep(0.15, 0.85, warp);
+    float lumScale = 0.46 * uOpacity * centredScale * warpFade * (1.0 + 0.28 * dw + 0.18 * vw);
+    vec3 rgb = gasCol * gas * lumScale;
+
+    // Strictly sub-bloom so volumetric continuum never triggers bloom or washes out typography
+    rgb = min(rgb, vec3(max(0.05, uBloomThreshold) * 0.52));
+    fragColor = vec4(rgb, clamp(gas * lumScale, 0.0, 0.55));
+}
+`;
+
     return {
         VS_SHARED_POINTS,
         FS_SHARED_POINTS,
@@ -1658,6 +1811,8 @@ void main() {
         VS_THRESHOLD_RING,
         FS_THRESHOLD_RING,
         VS_AMBIENT_DUST,
-        FS_AMBIENT_DUST
+        FS_AMBIENT_DUST,
+        VS_LK_VOLUMETRIC,
+        FS_LK_VOLUMETRIC
     };
 }));

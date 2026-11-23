@@ -901,11 +901,12 @@
             sections[idx].scrollIntoView({ behavior: REDUCED ? "instant" : "smooth" });
         };
 
-        // Pointer drag for horizontal course grids
+        // Pointer drag and wheel horizontal scroll for course grids (skipped when grid has no horizontal overflow)
         $$(".course-grid").forEach((grid) => {
             let isDown = false, startX = 0, scrollStart = 0;
             grid.addEventListener("pointerdown", (e) => {
                 if (e.target.closest("a, button")) return;
+                if (grid.scrollWidth <= grid.clientWidth + 2) return;
                 isDown = true;
                 startX = e.clientX;
                 scrollStart = grid.scrollLeft;
@@ -918,6 +919,18 @@
             const stop = () => { isDown = false; };
             grid.addEventListener("pointerup", stop, { signal: sig });
             grid.addEventListener("pointercancel", stop, { signal: sig });
+            grid.addEventListener("wheel", (e) => {
+                if (grid.scrollWidth <= grid.clientWidth + 2) return;
+                const delta = Math.abs(e.deltaX) > Math.abs(e.deltaY) ? e.deltaX : e.deltaY;
+                if (Math.abs(delta) < 1) return;
+                const atStart = grid.scrollLeft <= 1;
+                const atEnd = grid.scrollLeft + grid.clientWidth >= grid.scrollWidth - 2;
+                if ((delta > 0 && !atEnd) || (delta < 0 && !atStart)) {
+                    e.preventDefault();
+                    e.stopPropagation();
+                    grid.scrollLeft += delta;
+                }
+            }, { passive: false, signal: sig });
         });
 
         // Keyboard navigation
@@ -980,6 +993,10 @@
                         D.dataset.domain = d;
                         KW.refresh();
                         window.dispatchEvent(new Event("themechange"));
+                    }
+                    if (window.STAGE_MANAGER && typeof window.STAGE_MANAGER.activate === "function" && !(window.hyperspaceJourney && window.hyperspaceJourney.isTransitioning)) {
+                        const secSim = entry.target.dataset && entry.target.dataset.sim;
+                        if (secSim) window.STAGE_MANAGER.activate(secSim);
                     }
                     dots.forEach((dot) => {
                         const href = dot.getAttribute("href");
@@ -2576,7 +2593,7 @@ const initNavSim = (c) => {
 
             const hit = (r) => { for (const q of rects) if (!(r.x + r.w < q.x || r.x > q.x + q.w || r.y + r.h < q.y || r.y > q.y + q.h)) return true; return false; };
 
-            // ---- Laniakea Cluster & Void Labels (only drawn when Laniakea intro is visible)
+            // ---- Laniakea Cluster & Void Labels + Local Group Reticle (only drawn when Laniakea intro is visible)
             if (laniakeaAlpha > 0.01 && M && M.ready && M.projectUV) {
                 const curRaw = M.cursor && M.cursor.active ? M.cursor : null, cur = curRaw ? { x: curRaw.x - ox, y: curRaw.y - oy } : null;
                 const fmt = (x, d) => (x >= 0 ? "+" : "−") + Math.abs(x).toFixed(d);
@@ -2585,6 +2602,75 @@ const initNavSim = (c) => {
                 vwS += ((modeNow === 2 ? 1 : 0) - vwS) * Math.min(1, dtS * 6);
 
                 const fs = Math.max(9.5, Math.min(15, L * 0.0128)); ctx.textBaseline = "middle";
+                const ins = clamp01(typeof M.insideness === "number" ? M.insideness : ((M.formation && M.formation.insideness) || 0));
+
+                // Local Group ("You Are Here") hairline astrophysical reticle + default label
+                const lgPt = (M.localGroup && Number.isFinite(M.localGroup.x))
+                    ? M.localGroup
+                    : (M.LG ? M.projectUV(M.LG[0], M.LG[1], 0) : null);
+                if (lgPt) {
+                    const lx = lgPt.x - ox, ly = lgPt.y - oy;
+                    if (lx >= -40 && lx <= W + 40 && ly >= -40 && ly <= H + 40) {
+                        const lockPulse = reduced ? 0 : (0.5 + 0.5 * Math.sin(tSec * 5.2));
+                        const rInner = (11.5 - 2.4 * ins) * k;
+                        const rOuter = (19.5 - 4.8 * ins) * k;
+                        const retAlpha = (0.34 + 0.56 * ins) * laniakeaAlpha;
+                        const rot = reduced ? 0 : (tSec * (0.14 + 0.95 * ins));
+
+                        ctx.save();
+                        ctx.globalCompositeOperation = "lighter";
+                        ctx.strokeStyle = `rgba(186,226,255,${retAlpha.toFixed(3)})`;
+                        ctx.lineWidth = 0.85 + 0.45 * ins;
+                        ctx.beginPath(); ctx.arc(lx, ly, rInner, 0, TAU); ctx.stroke();
+
+                        // 4 hairline segmented locking arcs
+                        ctx.strokeStyle = `rgba(145,212,255,${((0.22 + 0.62 * ins) * laniakeaAlpha).toFixed(3)})`;
+                        ctx.lineWidth = 0.8 + 0.35 * ins;
+                        for (let q = 0; q < 4; q++) {
+                            const a0 = rot + q * (TAU * 0.25) + 0.18;
+                            ctx.beginPath(); ctx.arc(lx, ly, rOuter, a0, a0 + 0.52); ctx.stroke();
+                        }
+
+                        // 4 cardinal hairline crosshair ticks
+                        const t0 = rInner + 3 * k, t1 = rOuter + 4.5 * k;
+                        ctx.strokeStyle = `rgba(210,235,255,${((0.28 + 0.54 * ins) * laniakeaAlpha).toFixed(3)})`;
+                        ctx.lineWidth = 0.8;
+                        ctx.beginPath();
+                        ctx.moveTo(lx - t1, ly); ctx.lineTo(lx - t0, ly);
+                        ctx.moveTo(lx + t0, ly); ctx.lineTo(lx + t1, ly);
+                        ctx.moveTo(lx, ly - t1); ctx.lineTo(lx, ly - t0);
+                        ctx.moveTo(lx, ly + t0); ctx.lineTo(lx, ly + t1);
+                        ctx.stroke();
+
+                        // Smooth expanding lock pulse as insideness climbs during pre-warp centering
+                        if (ins > 0.02 && !reduced) {
+                            const ph = (tSec * 1.15) % 1;
+                            const pAlpha = (1 - ph) * ins * (0.55 + 0.25 * lockPulse) * laniakeaAlpha;
+                            ctx.strokeStyle = `rgba(165,228,255,${pAlpha.toFixed(3)})`;
+                            ctx.lineWidth = 1.0;
+                            ctx.beginPath(); ctx.arc(lx, ly, rInner + 26 * k * ph, 0, TAU); ctx.stroke();
+                        }
+                        ctx.restore();
+
+                        // Always-visible "Local Group" label paired with the reticle
+                        const lgTx = lx + rOuter + 8 * k, lgTy = ly - 3 * k;
+                        const lgFont = `500 ${fs * 0.98}px ${fam}`;
+                        ctx.save();
+                        ctx.shadowColor = "rgba(0,0,0,0.92)"; ctx.shadowBlur = W < 760 ? 0 : 5;
+                        ctx.font = lgFont;
+                        const lgW = Math.max(ctx.measureText("Local Group").width, 66 * k);
+                        rects.push({ x: lgTx - 4, y: lgTy - fs * 0.7, w: lgW + 8, h: fs * 2.1 });
+                        ctx.globalAlpha = Math.min(1, (0.86 + 0.14 * ins) * laniakeaAlpha);
+                        ctx.textAlign = "left";
+                        ctx.fillStyle = "rgba(224,242,255,0.96)";
+                        ctx.fillText("Local Group", lgTx, lgTy);
+                        ctx.font = `500 ${Math.max(7.5, 8 * k)}px ${mono}`;
+                        ctx.fillStyle = `rgba(155,212,255,${(0.62 + 0.32 * ins).toFixed(3)})`;
+                        ctx.fillText(ins > 0.12 ? "LOCKED · MILKY WAY" : "YOU ARE HERE", lgTx, lgTy + fs * 0.92);
+                        ctx.restore();
+                    }
+                }
+
                 const MAJOR = new Set(["Virgo Cluster", "Centaurus Cluster", "Hydra Cluster", "Fornax Cluster", "Pavo Cluster", "Pegasus Cluster", "Antlia Cluster", "Cancer Cluster"]);
                 const NODES = ["Virgo Cluster", "Centaurus Cluster", "Hydra Cluster"], byName = {}; M.labels.forEach((l) => { byName[l[1]] = l; });
                 const rank = (l) => l[0] === "super" ? 0 : l[0] === "grp" ? (MAJOR.has(l[1]) ? 1 : 2) : l[0] === "void" ? 3 : 9;
@@ -2600,13 +2686,16 @@ const initNavSim = (c) => {
                     if (p) {
                         x = p.x - ox; y = p.y - oy;
                         if (x >= -40 && x <= W + 40 && y >= (isCalloutLayout ? 78 : 10) && y <= H - (isCalloutLayout ? 68 : 10)) {
+                            const isNode = NODES.indexOf(name) >= 0;
                             let vis = 1;
-                            if (kind === "grp" || kind === "void") vis = cur ? sstep(revealR, 65, Math.hypot(x - cur.x, y - cur.y)) : 0;
+                            if (kind === "grp" || kind === "void") {
+                                vis = cur ? sstep(revealR, 65, Math.hypot(x - cur.x, y - cur.y)) : 0;
+                                if (isNode && dwS > 0.02) vis = Math.max(vis, dwS);
+                            }
                             if (vis >= 0.03) {
                                 const depth = clamp01((p.z + 0.32) / 0.64);
                                 f = fs * (0.94 + 0.12 * depth) * (kind === "grp" && !MAJOR.has(name) ? 0.94 : 1);
                                 let a = (0.28 + 0.72 * M.vig((u0 + u1) / 2, v)) * (0.62 + 0.38 * depth) * vis * laniakeaAlpha;
-                                const isNode = NODES.indexOf(name) >= 0;
                                 if (dwS > 0.001) a *= kind === "void" ? 1 - 0.8 * dwS : isNode ? 1 + 0.25 * dwS : 1 - 0.65 * dwS;
                                 let w;
                                 if (kind === "super") { parts = name.split("|"); ctx.font = `400 ${f * 1.05}px ${fam}`; w = Math.max(...parts.map((t) => ctx.measureText(t).width)); }
@@ -2632,7 +2721,7 @@ const initNavSim = (c) => {
                     labelAlphas.set(idx, labelAlpha);
                     if (labelAlpha < 0.02 || !p) continue;
                     ctx.globalAlpha = Math.min(1, labelAlpha);
-                    if (kind === "super") { const lines = Array.isArray(parts) ? parts : [name]; ctx.textAlign = "center"; ctx.fillStyle = "rgba(255,255,255,0.94)"; ctx.font = `400 ${f * 1.05}px ${fam}`; lines.forEach((t, i) => ctx.fillText(t, x, y + (i - (lines.length - 1) / 2) * f * 1.2)); }
+                    if (kind === "super") { const lines = Array.isArray(parts) ? parts : name.split("|"); ctx.textAlign = "center"; ctx.fillStyle = "rgba(255,255,255,0.94)"; ctx.font = `400 ${f * 1.05}px ${fam}`; lines.forEach((t, i) => ctx.fillText(t, x, y + (i - (lines.length - 1) / 2) * f * 1.2)); }
                     else if (kind === "void") { ctx.textAlign = "center"; ctx.fillStyle = "rgba(190,205,235,0.55)"; ctx.font = `italic 300 ${f * 1.02}px ${fam}`; ctx.fillText(name, x, y); }
                     else { ctx.textAlign = "left"; ctx.font = `400 ${f}px ${fam}`; ctx.fillStyle = "rgba(255,255,255,0.88)"; ctx.fillText(name, x, y); if (suf) { const tw = ctx.measureText(name).width; ctx.font = `400 ${f * 0.62}px ${fam}`; ctx.fillStyle = "rgba(168,118,255,0.95)"; ctx.fillText(" " + suf + "MLY", x + tw, y + f * 0.08); } }
                 }
@@ -2662,18 +2751,24 @@ const initNavSim = (c) => {
                 }
             }
 
-            // Shared cursor-lens overlay ring (solid 54px + dashed 1.55x ring); only active on user mouse drag/press
+            // Shared cursor-lens overlay ring synced with LaniakeaFormation's live Schwarzschild lensPx (54 -> ~125px on press/hold)
             const C = (typeof window !== "undefined") && (window.__CURSOR__ || (M && M.cursor));
-            if (C && C.active && C.down && (!isCalloutLayout || (C.x > 110 && C.x < W - 110 && C.y > 96 && C.y < H - 80))) {
+            const hasLiveLens = laniakeaAlpha > 0.01 && M && typeof M.lensPx === "number" && M.lensPx > 0;
+            const lensVisible = !!(C && C.active && (C.down || (hasLiveLens && M.lensPx > 55.5)));
+            if (lensVisible && (!isCalloutLayout || (C.x > 110 && C.x < W - 110 && C.y > 96 && C.y < H - 80))) {
                 const str = typeof C.strength === "number" ? C.strength : (C.down ? 2.2 : 0.38);
-                const lx = C.x - ox, ly = C.y - oy, r = 54 * (0.78 + 0.58 * str);
+                const lx = C.x - ox, ly = C.y - oy;
+                const r = hasLiveLens ? M.lensPx : 54 * (0.78 + 0.58 * str);
+                const ramp = hasLiveLens ? clamp01((r - 54) / 71) : clamp01((str - 0.38) / 1.82);
+                const releaseFade = C.down ? 1 : clamp01((r - 54.5) / 14);
+                const ringA = Math.min(0.88, (0.28 + 0.52 * ramp)) * releaseFade;
                 ctx.save(); ctx.globalCompositeOperation = "lighter";
-                ctx.strokeStyle = `rgba(190,215,255,${Math.min(0.85, 0.10 + 0.30 * str).toFixed(3)})`;
-                ctx.lineWidth = 1;
+                ctx.strokeStyle = `rgba(190,215,255,${ringA.toFixed(3)})`;
+                ctx.lineWidth = 1 + 0.35 * ramp;
                 ctx.beginPath(); ctx.arc(lx, ly, r, 0, TAU); ctx.stroke();
                 ctx.setLineDash([2, 5]); ctx.beginPath(); ctx.arc(lx, ly, r * 1.55, 0, TAU); ctx.stroke(); ctx.setLineDash([]);
                 if (isCalloutLayout) {
-                    ctx.fillStyle = `rgba(190,215,255,${Math.min(0.95, 0.32 + 0.25 * str).toFixed(3)})`;
+                    ctx.fillStyle = `rgba(190,215,255,${(Math.min(0.95, 0.38 + 0.45 * ramp) * releaseFade).toFixed(3)})`;
                     ctx.font = `500 8px ${mono}`;
                     ctx.textAlign = "center";
                     ctx.fillText("LENS · θ_E", lx, ly - r - 6);
@@ -2694,7 +2789,7 @@ const initNavSim = (c) => {
             op: ` = −(<i>H</i><sub>0</sub><i>f</i> / 4π) ∫ `,
             chip2: `<i>δ<sub>m</sub></i>(<b>r</b>′)`,
             chip2Title: "Over-density cluster nodes",
-            tail: ` · (<b>r</b> − <b>r</b>′) / |<b>r</b> − <b>r</b>′|<sup>3</sup> d<sup>3</sup><i>r</i>′`,
+            tail: ` · (<b>r</b> − <b>r</b>′) / |<b>r</b> − <b>r</b>′|<sup>2</sup> d<sup>2</sup><i>r</i>′`,
             readout: `δ = −0.87 · |v_p| = 264 km/s`
         },
         "hub:domain-math": {
@@ -2782,18 +2877,23 @@ const initNavSim = (c) => {
             if (!anchor) return;
 
             const hud = document.createElement("div");
-            hud.className = "kw-eq-hud";
+            const isLaniakeaHud = simKey === "hub:intro" || sec.id === "intro";
+            hud.className = isLaniakeaHud ? "kw-eq-hud kw-eq-hud--laniakea" : "kw-eq-hud";
             hud.dataset.sim = simKey;
             hud.innerHTML =
                 `<div class="kw-eq-row">` +
-                    `<span class="kw-eq-chip kw-eq-chip--cyan" data-mode="2" data-sim="${simKey}" role="button" tabindex="0" title="${spec.chip1Title || ""}">${spec.chip1}</span>` +
+                    `<span class="kw-eq-chip kw-eq-chip--cyan" data-mode="2" data-sim="${simKey}" role="button" tabindex="0" title="${spec.chip1Title || ""}" aria-label="${spec.chip1Title || "Velocity mode"}">${spec.chip1}</span>` +
                     `<span class="kw-eq-op">${spec.op}</span>` +
-                    `<span class="kw-eq-chip kw-eq-chip--amber" data-mode="1" data-sim="${simKey}" role="button" tabindex="0" title="${spec.chip2Title || ""}">${spec.chip2}</span>` +
+                    `<span class="kw-eq-chip kw-eq-chip--amber" data-mode="1" data-sim="${simKey}" role="button" tabindex="0" title="${spec.chip2Title || ""}" aria-label="${spec.chip2Title || "Density mode"}">${spec.chip2}</span>` +
                     (spec.tail ? `<span class="kw-eq-tail">${spec.tail}</span>` : "") +
                 `</div>` +
                 `<div class="kw-eq-readout">${spec.readout}</div>`;
 
-            anchor.insertAdjacentElement("afterend", hud);
+            if (isLaniakeaHud) {
+                sec.appendChild(hud);
+            } else {
+                anchor.insertAdjacentElement("afterend", hud);
+            }
 
             hud.querySelectorAll(".kw-eq-chip").forEach((chip) => {
                 const modeVal = Number(chip.dataset.mode) || 0;
@@ -2819,6 +2919,16 @@ const initNavSim = (c) => {
                 chip.addEventListener("pointerleave", deactivate);
                 chip.addEventListener("pointerup", deactivate);
                 chip.addEventListener("pointercancel", deactivate);
+                chip.addEventListener("focus", activate);
+                chip.addEventListener("blur", deactivate);
+                chip.addEventListener("keydown", (e) => {
+                    if (e.key === "Escape") deactivate();
+                    else if (e.key === "Enter" || e.key === " ") {
+                        e.preventDefault();
+                        if (chip.classList.contains("is-active")) deactivate();
+                        else activate();
+                    }
+                });
             });
         });
 
@@ -2850,6 +2960,298 @@ const initNavSim = (c) => {
         }
     };
     KW.initSectionEquationHuds = initSectionEquationHuds;
+
+    /* ---------- Course Cards: brief toggle & parametric wireframe canvases ---------- */
+    const drawCourseWireframe = (ctx, w, h, type, accent, t) => {
+        const cx = w * 0.5, cy = h * 0.5;
+        const R = Math.min(w, h) * 0.42;
+        ctx.clearRect(0, 0, w, h);
+        ctx.strokeStyle = accent;
+        ctx.fillStyle = accent;
+        ctx.lineWidth = 0.85;
+        ctx.lineCap = "round";
+        ctx.lineJoin = "round";
+
+        if (type === "wave-surface") {
+            const count = 14, steps = 56;
+            for (let i = 0; i < count; i++) {
+                const u = (i / (count - 1)) * 2 - 1;
+                ctx.globalAlpha = 0.28 + 0.52 * (1 - Math.abs(u) * 0.65);
+                ctx.beginPath();
+                for (let j = 0; j <= steps; j++) {
+                    const s = (j / steps) * 2 - 1;
+                    const pinch = 0.22 + 0.78 * Math.pow(Math.cos(s * 1.32 + t * 0.34), 2);
+                    const wave = Math.sin(s * 2.7 + t * 0.72 + u * 1.2) * R * 0.24;
+                    const x = cx + s * R * 1.16;
+                    const y = cy + u * R * 0.54 * pinch + wave * (0.55 + 0.45 * Math.cos(u * 1.35));
+                    if (j === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+                }
+                ctx.stroke();
+            }
+        } else if (type === "ruled-saddle") {
+            const yaw = t * 0.36;
+            const pitch = 0.48 + 0.12 * Math.sin(t * 0.28);
+            const cyaw = Math.cos(yaw), syaw = Math.sin(yaw);
+            const cp = Math.cos(pitch), sp = Math.sin(pitch);
+            const proj = (x, y, z) => {
+                const x1 = x * cyaw - z * syaw;
+                const z1 = x * syaw + z * cyaw;
+                const y2 = y * cp - z1 * sp;
+                const z2 = y * sp + z1 * cp;
+                const sc = 2.8 / (2.8 - z2 * 0.55);
+                return [cx + x1 * R * 0.88 * sc, cy + y2 * R * 0.88 * sc, z2];
+            };
+            const arcPt = (s, side) => {
+                const ang = s * 1.05;
+                return proj(Math.sin(ang) * 0.95, side * 0.78, side * Math.cos(ang) * 0.55 + s * side * 0.45);
+            };
+            // Two opposing tilted boundary arcs
+            ctx.globalAlpha = 0.72;
+            for (const side of [-1, 1]) {
+                ctx.beginPath();
+                for (let j = 0; j <= 32; j++) {
+                    const s = (j / 32) * 2 - 1;
+                    const p = arcPt(s, side);
+                    if (j === 0) ctx.moveTo(p[0], p[1]); else ctx.lineTo(p[0], p[1]);
+                }
+                ctx.stroke();
+            }
+            // 16 ruled chords spanning the two opposing arcs
+            const count = 16;
+            for (let i = 0; i < count; i++) {
+                const s = (i / (count - 1)) * 2 - 1;
+                const a = arcPt(s, -1), b = arcPt(s, 1);
+                ctx.globalAlpha = 0.30 + 0.48 * (1 - Math.abs(s) * 0.55);
+                ctx.beginPath();
+                ctx.moveTo(a[0], a[1]);
+                ctx.lineTo(b[0], b[1]);
+                ctx.stroke();
+            }
+        } else if (type === "torus-rings") {
+            const count = 14, segs = 36, R0 = 0.62, r0 = 0.34;
+            const tiltX = 0.94 + 0.14 * Math.sin(t * 0.24);
+            const spinZ = t * 0.14;
+            const ctxX = Math.cos(tiltX), stxX = Math.sin(tiltX);
+            const cZ = Math.cos(spinZ), sZ = Math.sin(spinZ);
+            for (let i = 0; i < count; i++) {
+                const phi = (i / count) * TAU + t * 0.28;
+                const cPhi = Math.cos(phi), sPhi = Math.sin(phi);
+                ctx.globalAlpha = 0.26 + 0.52 * (0.5 + 0.5 * Math.sin(phi));
+                ctx.beginPath();
+                for (let j = 0; j <= segs; j++) {
+                    const th = (j / segs) * TAU;
+                    const rr = R0 + r0 * Math.cos(th);
+                    const x0 = rr * cPhi, y0 = rr * sPhi, z0 = r0 * Math.sin(th);
+                    const x1 = x0 * cZ - y0 * sZ, y1 = x0 * sZ + y0 * cZ;
+                    const y2 = y1 * ctxX - z0 * stxX, z2 = y1 * stxX + z0 * ctxX;
+                    const sc = 2.9 / (2.9 - z2 * 0.65);
+                    const px = cx + x1 * R * 1.02 * sc;
+                    const py = cy + y2 * R * 1.02 * sc;
+                    if (j === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+                }
+                ctx.stroke();
+            }
+        } else if (type === "lissajous") {
+            const count = 10, segs = 96;
+            for (let i = 0; i < count; i++) {
+                const k = i / count;
+                const d = k * Math.PI * 0.85 + t * 0.32;
+                ctx.globalAlpha = 0.24 + 0.56 * (1 - k * 0.55);
+                ctx.beginPath();
+                for (let j = 0; j <= segs; j++) {
+                    const th = (j / segs) * TAU;
+                    const px = cx + R * 0.96 * Math.sin(3 * th + d);
+                    const py = cy + R * 0.78 * Math.sin(2 * th + t * 0.18 + i * 0.08);
+                    if (j === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+                }
+                ctx.stroke();
+            }
+        } else if (type === "phase-flow") {
+            // 12 symmetric saddle/vortex streamline contours (4 twin-vortex loops + 2 separatrices + 6 saddle branches)
+            const rot = 0.14 * Math.sin(t * 0.28);
+            const cr = Math.cos(rot), sr = Math.sin(rot);
+            const put = (x, y) => [cx + (x * cr - y * sr), cy + (x * sr + y * cr)];
+            const breath = 1 + 0.05 * Math.sin(t * 0.55);
+            // 4 inner vortex loops (2 per lobe)
+            for (let side of [-1, 1]) {
+                for (let k = 0; k < 2; k++) {
+                    const rx = R * (0.20 + k * 0.14) * breath;
+                    const ry = R * (0.15 + k * 0.11) * breath;
+                    const ox = side * R * 0.46;
+                    ctx.globalAlpha = 0.36 + k * 0.22;
+                    ctx.beginPath();
+                    for (let j = 0; j <= 40; j++) {
+                        const th = (j / 40) * TAU + t * 0.45 * side;
+                        const p = put(ox + Math.cos(th) * rx, Math.sin(th) * ry);
+                        if (j === 0) ctx.moveTo(p[0], p[1]); else ctx.lineTo(p[0], p[1]);
+                    }
+                    ctx.stroke();
+                }
+            }
+            // 2 figure-8 homoclinic separatrices
+            for (let k = 0; k < 2; k++) {
+                const sc = R * (0.92 + k * 0.14) * breath;
+                ctx.globalAlpha = k === 0 ? 0.78 : 0.44;
+                ctx.beginPath();
+                for (let j = 0; j <= 84; j++) {
+                    const th = (j / 84) * TAU;
+                    const s = Math.sin(th), c = Math.cos(th);
+                    const den = 1 + s * s;
+                    const p = put((sc * c) / den, (sc * 0.85 * s * c) / den);
+                    if (j === 0) ctx.moveTo(p[0], p[1]); else ctx.lineTo(p[0], p[1]);
+                }
+                ctx.stroke();
+            }
+            // 6 symmetric saddle streamline branches (3 top, 3 bottom)
+            for (let side of [-1, 1]) {
+                for (let k = 0; k < 3; k++) {
+                    const off = R * (0.20 + k * 0.18);
+                    ctx.globalAlpha = 0.28 + (2 - k) * 0.14;
+                    ctx.beginPath();
+                    for (let j = 0; j <= 40; j++) {
+                        const u = (j / 40) * 2 - 1;
+                        const x = u * R * 1.08;
+                        const y = side * (off + Math.sqrt(off * off * 0.25 + u * u * R * R * 0.26) * 0.65);
+                        const p = put(x, y * 0.78);
+                        if (j === 0) ctx.moveTo(p[0], p[1]); else ctx.lineTo(p[0], p[1]);
+                    }
+                    ctx.stroke();
+                }
+            }
+        } else {
+            // Default "ellipses": 12 nested rotated ellipses precessing smoothly around centre
+            const count = 12;
+            for (let i = 0; i < count; i++) {
+                const a = (i / count) * Math.PI + t * 0.24;
+                const rx = R * 0.96;
+                const ry = R * (0.31 + 0.09 * Math.sin(t * 0.42 + i * 0.52));
+                ctx.globalAlpha = 0.26 + 0.52 * (0.5 + 0.5 * Math.sin(a * 2 + t * 0.3));
+                ctx.beginPath();
+                ctx.ellipse(cx, cy, rx, ry, a, 0, TAU);
+                ctx.stroke();
+            }
+        }
+
+        // Centred 2.2px focal dot
+        ctx.globalAlpha = 0.92;
+        ctx.beginPath();
+        ctx.arc(cx, cy, 2.2, 0, TAU);
+        ctx.fill();
+        ctx.globalAlpha = 1;
+    };
+
+    const initCourseCards = () => {
+        const cards = $$(".course-card");
+        if (!cards.length) return;
+        const reduced = REDUCED || (window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches);
+
+        cards.forEach((card) => {
+            if (card.dataset.courseCardBound === "1") return;
+            card.dataset.courseCardBound = "1";
+
+            // 1. Expandable course brief toggle
+            const toggle = card.querySelector(".course-brief-toggle");
+            const brief = card.querySelector(".course-brief");
+            const label = card.querySelector(".course-foot-label");
+            if (toggle && brief) {
+                toggle.addEventListener("click", () => {
+                    const willOpen = brief.hidden;
+                    brief.hidden = !willOpen;
+                    toggle.setAttribute("aria-expanded", willOpen ? "true" : "false");
+                    if (label) label.textContent = willOpen ? "Close course brief" : "Open course brief";
+                    card.classList.toggle("is-open", willOpen);
+                });
+            }
+
+            // 2. Parametric geometric wireframe canvas
+            const canvas = card.querySelector("canvas.course-visual-canvas");
+            if (!canvas) return;
+            if (canvas.__dispose) canvas.__dispose();
+            const ctx = canvas.getContext("2d");
+            if (!ctx) return;
+
+            const type = canvas.dataset.visual || card.dataset.courseVisual || "ellipses";
+            const accent = canvas.dataset.accent || "#7ec8bd";
+            const wrap = canvas.parentElement || canvas;
+            let w = 260, h = 185, dpr = 1;
+            let phase = 0, speed = 1, hovered = false, visible = false, rafId = 0, last = 0, dead = false;
+
+            const render = () => {
+                ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+                drawCourseWireframe(ctx, w, h, type, accent, phase);
+            };
+
+            const sizeCanvas = () => {
+                if (dead) return;
+                const isMobile = window.innerWidth <= 768 || (window.matchMedia && window.matchMedia("(pointer: coarse)").matches);
+                dpr = Math.min(window.devicePixelRatio || 1, isMobile ? 1.5 : 2);
+                w = Math.max(canvas.clientWidth || wrap.clientWidth || 260, 1);
+                h = Math.max(canvas.clientHeight || wrap.clientHeight || 185, 1);
+                canvas.width = Math.round(w * dpr);
+                canvas.height = Math.round(h * dpr);
+                render();
+            };
+
+            const tick = (now) => {
+                rafId = 0;
+                if (dead || !canvas.isConnected) {
+                    if (canvas.__dispose) canvas.__dispose();
+                    return;
+                }
+                if (!visible) return;
+                if (!document.hidden) {
+                    const dt = Math.min(Math.max((now - last) / 1000, 0), 0.05);
+                    speed += ((hovered ? 2.4 : 1.0) - speed) * Math.min(1, dt * 6);
+                    phase += dt * speed;
+                    render();
+                }
+                last = now;
+                rafId = requestAnimationFrame(tick);
+            };
+
+            const start = () => {
+                if (dead || reduced || rafId) return;
+                last = performance.now();
+                rafId = requestAnimationFrame(tick);
+            };
+
+            const onEnter = () => { hovered = true; };
+            const onLeave = () => { hovered = false; };
+            card.addEventListener("pointerenter", onEnter);
+            card.addEventListener("pointerleave", onLeave);
+
+            sizeCanvas();
+            let ro = null;
+            if (typeof ResizeObserver === "function") {
+                ro = new ResizeObserver(sizeCanvas);
+                ro.observe(wrap);
+            }
+            window.addEventListener("resize", sizeCanvas, { passive: true });
+
+            let io = null;
+            if (!reduced && typeof IntersectionObserver === "function") {
+                io = new IntersectionObserver((entries) => {
+                    visible = !!(entries[0] && entries[0].isIntersecting);
+                    if (visible) start();
+                }, { threshold: 0.05 });
+                io.observe(card);
+            } else if (!reduced) {
+                visible = true;
+                start();
+            }
+
+            canvas.__dispose = () => {
+                dead = true;
+                if (rafId) { cancelAnimationFrame(rafId); rafId = 0; }
+                if (ro) { try { ro.disconnect(); } catch (e) {} }
+                if (io) { try { io.disconnect(); } catch (e) {} }
+                window.removeEventListener("resize", sizeCanvas);
+                card.removeEventListener("pointerenter", onEnter);
+                card.removeEventListener("pointerleave", onLeave);
+            };
+        });
+    };
+    KW.initCourseCards = initCourseCards;
 
     /* ---------- Full-Viewport Hero Stage & Persistent Cross-Section "YOU ARE HERE" HUD ---------- */
     const initHeroLaniakeaStage = () => {
@@ -2894,7 +3296,9 @@ const initNavSim = (c) => {
         };
         const onDown = (e) => {
             cur.x = e.clientX; cur.y = e.clientY;
-            cur.down = true;
+            const uiHit = e.target && e.target.closest ? e.target.closest(".kw-eq-hud, .kw-eq-chip, .katex, a, button") : null;
+            cur.down = !uiHit;
+            cur.active = !uiHit;
             if (e.pointerType === "touch") onMove(e);
         };
         const onUp = (e) => {
@@ -3104,6 +3508,7 @@ const initNavSim = (c) => {
 
         setupSnapObserver();
         initSectionEquationHuds();
+        initCourseCards();
         initHeroLaniakeaStage();
         observeReveals();
         if (KW._updateScrollParallax) KW._updateScrollParallax();
@@ -3350,6 +3755,89 @@ const initNavSim = (c) => {
                 curEl.style.opacity = "0";
                 curEl.classList.remove("is-active");
             }, { passive: true });
+        }
+
+        // Soft glowing nebula cursor trail (#kw-cursor-trail)
+        if (!$("#kw-cursor-trail")) {
+            const trailCanvas = document.createElement("canvas");
+            trailCanvas.id = "kw-cursor-trail";
+            trailCanvas.setAttribute("aria-hidden", "true");
+            document.body.appendChild(trailCanvas);
+            const tctx = trailCanvas.getContext("2d", { alpha: true });
+
+            if (tctx) {
+                const TRAIL_MS = 620;
+                const pts = [];
+                let trailRaf = 0, lastX = NaN, lastY = NaN, accentRgb = "168, 120, 255";
+
+                const syncTrailSize = () => {
+                    const w = window.innerWidth, h = window.innerHeight;
+                    if (trailCanvas.width !== w || trailCanvas.height !== h) {
+                        trailCanvas.width = w;
+                        trailCanvas.height = h;
+                    }
+                };
+                const readAccent = () => {
+                    const v = getComputedStyle(document.documentElement).getPropertyValue("--a").trim();
+                    if (v) accentRgb = v;
+                };
+                syncTrailSize();
+                readAccent();
+                window.addEventListener("resize", syncTrailSize, { passive: true });
+
+                const drawTrail = (now) => {
+                    trailRaf = 0;
+                    tctx.clearRect(0, 0, trailCanvas.width, trailCanvas.height);
+                    while (pts.length && now - pts[0].t > TRAIL_MS) pts.shift();
+                    if (!pts.length) return;
+
+                    tctx.save();
+                    tctx.globalCompositeOperation = "lighter";
+                    for (let i = 0; i < pts.length; i++) {
+                        const p = pts[i];
+                        const k = 1 - (now - p.t) / TRAIL_MS;
+                        if (k <= 0) continue;
+                        const r = 24 + (1 - k) * 14;
+                        const a = k * k * 0.14;
+                        const g = tctx.createRadialGradient(p.x, p.y, 0, p.x, p.y, r);
+                        g.addColorStop(0, `rgba(${accentRgb}, ${a.toFixed(3)})`);
+                        g.addColorStop(0.45, `rgba(${accentRgb}, ${(a * 0.45).toFixed(3)})`);
+                        g.addColorStop(1, `rgba(${accentRgb}, 0)`);
+                        tctx.fillStyle = g;
+                        tctx.beginPath();
+                        tctx.arc(p.x, p.y, r, 0, Math.PI * 2);
+                        tctx.fill();
+                    }
+                    tctx.restore();
+                    trailRaf = requestAnimationFrame(drawTrail);
+                };
+
+                document.addEventListener("pointermove", (e) => {
+                    if (e.pointerType === "touch") return;
+                    const now = performance.now();
+                    const x = e.clientX, y = e.clientY;
+                    readAccent();
+                    if (Number.isFinite(lastX)) {
+                        const dx = x - lastX, dy = y - lastY;
+                        const dist = Math.hypot(dx, dy);
+                        if (dist < 4) return;
+                        const steps = Math.min(12, Math.max(1, Math.floor(dist / 8)));
+                        for (let s = 1; s <= steps; s++) {
+                            const f = s / steps;
+                            pts.push({ x: lastX + dx * f, y: lastY + dy * f, t: now });
+                        }
+                    } else {
+                        pts.push({ x, y, t: now });
+                    }
+                    lastX = x; lastY = y;
+                    if (pts.length > 90) pts.splice(0, pts.length - 90);
+                    if (!trailRaf) trailRaf = requestAnimationFrame(drawTrail);
+                }, { passive: true });
+
+                document.addEventListener("mouseleave", () => {
+                    lastX = NaN; lastY = NaN;
+                }, { passive: true });
+            }
         }
     }
 

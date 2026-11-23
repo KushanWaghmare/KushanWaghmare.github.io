@@ -62,12 +62,17 @@
             this._R = { cy: 1, sy: 0, cp: 1, sp: 0 };
             this._ctx = null; this._fitted = false; this._rc = 0;
             this.LENS_PX = 54;           // Einstein radius of the cursor lens, in screen px
+            this._lensPx = 54;           // live smoothed lens radius (ramps 54 -> ~125px on hold, springs back on release)
+            this._lensVel = 0;
+            this._lensMass = 0.38;
             this._dw = 0; this._vw = 0;  // smoothed equation-hover weights (density / velocity)
             this.nDynamic = 48;
             this._gpuStaticUploaded = false;
             this.gpuUploadCount = 0;
             this.gpuState = null;
             this._gpuStateObj = { active: false, staticStart: 0, cy: 1, sy: 0, cp: 1, sp: 0, ox: 0, oy: 0, oz: 0, scale: 1, dw: 0, warp: 0, centredScale: 1.0, lens: null };
+            this._volTexData = null;
+            this.volumetricPlane = { active: false, width: LK_COLS, height: LK_ROWS, data: null, aspect: LK_ASPECT, lgU: LK_LG[0], lgV: LK_LG[1], portrait: false, cy: 1, sy: 0, cp: 1, sp: 0, ox: 0, oy: 0, oz: 0, scale: 1, dw: 0, vw: 0, warp: 0, centredScale: 1.0, opacity: 1.0, lens: null };
         }
 
         _localOf(u, v, out) {
@@ -143,16 +148,19 @@
             const N = buffer.maxCount, seeds = buffer.seeds;
             if (!this.dRaw || !this.d || !this.cdf || !this.fx || !this.fy || !this.dCoarse) {
                 const raw = atob(LK_DENSITY), d = new Float32Array(LK_COLS * LK_ROWS), dRaw = new Float32Array(LK_COLS * LK_ROWS), cdf = new Float32Array(d.length);
+                const volTex = new Uint8Array(LK_COLS * LK_ROWS);
                 let acc = 0;
                 for (let i = 0; i < d.length; i++) {
                     const cx = i % LK_COLS, cy = (i / LK_COLS) | 0, q = cy >= LK_ROWS - 12 ? 0 : raw.charCodeAt(i) / 255;
                     const edge = cy >= LK_ROWS - 12 ? 0 : lkStep(0, 5, cx) * lkStep(LK_COLS - 1, LK_COLS - 6, cx) * lkStep(0, 5, cy) * lkStep(LK_ROWS - 12, LK_ROWS - 18, cy);
                     const vg = cy >= LK_ROWS - 12 ? 0 : lkVig((cx + 0.5) / LK_COLS, (cy + 0.5) / LK_ROWS);
                     dRaw[i] = q * q * edge; d[i] = dRaw[i] * vg; acc += cy >= LK_ROWS - 12 ? 0 : (Math.pow(d[i], 0.9) + 0.0009 * vg); cdf[i] = acc;
+                    volTex[i] = Math.min(255, Math.round(Math.sqrt(Math.max(0, dRaw[i])) * 255));
                 }
                 for (let i = 0; i < cdf.length; i++) cdf[i] /= acc;
-                this.dRaw = dRaw; this.d = d; this.cdf = cdf; this._buildField(dRaw);
+                this.dRaw = dRaw; this.d = d; this.cdf = cdf; this._volTexData = volTex; this._buildField(dRaw);
             }
+            this.volumetricPlane.data = this._volTexData;
             const d = this.d, cdf = this.cdf;
             const pick = (x) => { let lo = 0, hi = cdf.length - 1; while (lo < hi) { const m = (lo + hi) >> 1; if (cdf[m] < x) lo = m + 1; else hi = m; } return lo; };
             const uMin = 2 / LK_COLS, uMax = (LK_COLS - 2) / LK_COLS, vMin = 2 / LK_ROWS, vMaxValid = (LK_ROWS - 13) / LK_ROWS;
@@ -195,23 +203,28 @@
                     if (this.layout.portrait) { this.fdx[i] = fdy; this.fdy[i] = -fdx; } else { this.fdx[i] = fdx; this.fdy[i] = -fdy; }
                     this.slen[i] = (lkHash(i, 17) < 0.5 ? -1 : 1) * (2.5 + 9.0 * Math.min(1, dd * 2.0));   // screen px of elongation, random sign -> symmetric
                 }
-                // Doppler tint: v_r = v_p · r̂ + H0 d  (km/s). Warm = local / infalling, cool = receding outer volume.
+                // Doppler tint: v_r = v_p · r̂ + H0 d  (km/s). Rich amber-gold infall basin -> deep cyan/cobalt outer voids.
                 const rx = (u - LK_LG[0]) * LK_ASPECT, ry = (v - LK_LG[1]), rr = Math.hypot(rx, ry) + 1e-6;
                 const vv = this.velocityAt(u, v), vr = (vv.vx * rx + vv.vy * ry) / rr + 70 * (rr * LK_MLY_H * 0.3066);
                 const tz = Math.min(1.1, Math.max(-0.2, vr / 4300));
                 let cr, cg, cb;
-                if (tz < 0.5) {
-                    const k = Math.max(0, tz) / 0.5;
-                    cr = lkMix(1.06, 0.96, k); cg = lkMix(0.58, 0.78, k); cb = lkMix(0.12, 0.38, k);
-                    const warmBoost = Math.min(1, dd * 1.6) * 0.35;
-                    cr = lkMix(cr, 1.08, warmBoost); cg = lkMix(cg, 0.66, warmBoost); cb = lkMix(cb, 0.16, warmBoost);
+                if (tz < 0.42) {
+                    const k = Math.max(0, tz + 0.1) / 0.52;
+                    cr = lkMix(1.12, 1.00, k); cg = lkMix(0.48, 0.68, k); cb = lkMix(0.05, 0.15, k);
+                    const warmBoost = Math.min(1, dd * 1.4) * 0.18;
+                    cr = lkMix(cr, 1.08, warmBoost); cg = lkMix(cg, 0.54, warmBoost); cb = lkMix(cb, 0.08, warmBoost);
+                } else if (tz < 0.56) {
+                    const k = (tz - 0.42) / 0.14;
+                    cr = lkMix(1.00, 0.18, k); cg = lkMix(0.68, 0.76, k); cb = lkMix(0.15, 1.04, k);
+                    const warmBoost = Math.min(1, dd * 1.4) * 0.10 * (1 - k);
+                    cr = lkMix(cr, 1.06, warmBoost); cg = lkMix(cg, 0.56, warmBoost); cb = lkMix(cb, 0.10, warmBoost);
                 } else {
-                    const k = Math.min(1, (tz - 0.5) / 0.5);
-                    cr = lkMix(0.32, 0.14, k); cg = lkMix(0.72, 0.30, k); cb = lkMix(1.00, 0.96, k);
-                    const warmBoost = Math.min(1, dd * 1.6) * 0.12 * (1 - 0.65 * k);
-                    cr = lkMix(cr, 1.08, warmBoost); cg = lkMix(cg, 0.66, warmBoost); cb = lkMix(cb, 0.16, warmBoost);
+                    const k = Math.min(1, (tz - 0.56) / 0.48);
+                    cr = lkMix(0.18, 0.08, k); cg = lkMix(0.76, 0.24, k); cb = lkMix(1.04, 0.98, k);
+                    const warmBoost = Math.min(1, dd * 1.4) * 0.05 * (1 - 0.7 * k);
+                    cr = lkMix(cr, 1.06, warmBoost); cg = lkMix(cg, 0.54, warmBoost); cb = lkMix(cb, 0.09, warmBoost);
                 }
-                const b = 0.12 + 0.20 * Math.pow(seeds[i4 + 3], 2.1) + 0.08 * dd;
+                const b = 0.095 + 0.17 * Math.pow(seeds[i4 + 3], 2.2) + 0.065 * dd;
                 this.baseCol[i3] = cr * b; this.baseCol[i3 + 1] = cg * b; this.baseCol[i3 + 2] = cb * b;
                 this.baseSize[i] = 0.85 + 0.9 * Math.pow(seeds[i4 + 3], 2.2) + 0.5 * dd;
             }
@@ -219,9 +232,9 @@
             this._syncPrev = true;
             if (typeof window !== "undefined") {
                 const cur = (window.__CURSOR__ = window.__CURSOR__ || { x: 0, y: 0, down: false, active: false, strength: 0.38 });
-                window.__LANIAKEA_MAP__ = window.__LANIAKEA_MAP__ || { ready: false, yaw: 0, pitch: 0, unitPx: 600, portrait: false, mode: 0, cursor: cur };
+                window.__LANIAKEA_MAP__ = window.__LANIAKEA_MAP__ || { ready: false, yaw: 0, pitch: 0, unitPx: 600, portrait: false, mode: 0, insideness: 0, lensPx: this.LENS_PX, localGroup: null, cursor: cur };
                 window.__LANIAKEA_MAP__.cursor = cur;
-                Object.assign(window.__LANIAKEA_MAP__, { labels: LK_LABELS, LG: LK_LG, aspect: LK_ASPECT, mlyH: LK_MLY_H, vig: lkVig, formation: this,
+                Object.assign(window.__LANIAKEA_MAP__, { labels: LK_LABELS, LG: LK_LG, aspect: LK_ASPECT, mlyH: LK_MLY_H, vig: lkVig, formation: this, lensPx: this._lensPx, insideness: this.insideness || 0,
                     projectUV: (u, v, dz) => this.projectUV(u, v, dz), uvFromScreen: (x, y) => this.uvFromScreen(x, y), densityAt: (u, v) => this.densityAt(u, v), velocityAt: (u, v) => this.velocityAt(u, v), zAt: (u, v) => lkZ(u, v) - lkZ(LK_LG[0], LK_LG[1]) });
             }
             this.initialized = true;
@@ -288,7 +301,9 @@
                 const dx = (ex * by - ey * bx) / det, dy = (ax * ey - ay * ex) / det, f = this._fitted ? 0.18 : 0.7;
                 this.shift.x += dx * f; this.shift.y += dy * f;
             }
+            const firstFit = !this._fitted;
             this._fitted = true;
+            if (firstFit) this._syncPrev = true;
             const hp = window.__LANIAKEA_MAP__; if (hp) { hp.ready = true; hp.unitPx = g.unitPx; hp.portrait = g.portrait; }
         }
 
@@ -311,17 +326,16 @@
             const portrait = this._layout();
             if (!this.initialized || !this.loc) this.init(buffer, ctx);
             else if (portrait !== this._portraitBuilt) this._reorientPortrait();
+            this._fit(ctx);
             const syncPrev = this._syncPrev;
             this._syncPrev = false;
-            this._fit(ctx);
             const hp = window.__LANIAKEA_MAP__;
             const N = buffer.count, pos = buffer.positions, col = buffer.colours, sz = buffer.sizes, seeds = buffer.seeds, prev = buffer.prevPositions;
             const ptrX = (ctx && ctx.pointerX) || 0, ptrY = (ctx && ctx.pointerY) || 0;
             this.yaw = 0.34 * Math.sin(t * 0.11) + ptrX * 0.55;
             this.pitch = 0.16 * Math.sin(t * 0.083 + 1.0) - 0.10 + ptrY * 0.30;
-            if (hp) { hp.yaw = this.yaw; hp.pitch = this.pitch; }
-            const R = this._R; R.cy = Math.cos(this.yaw); R.sy = Math.sin(this.yaw); R.cp = Math.cos(this.pitch); R.sp = Math.sin(this.pitch);
             const ins = this.insideness || 0, s = this.scale * (1 + 0.75 * ins);
+            const R = this._R; R.cy = Math.cos(this.yaw); R.sy = Math.sin(this.yaw); R.cp = Math.cos(this.pitch); R.sp = Math.sin(this.pitch);
             const ox = this.origin.x + this.shift.x, oy = this.origin.y + this.shift.y, oz = this.origin.z + this.shift.z;
             const dt2 = Math.min(0.033, Math.max(0.001, dt));
 
@@ -330,16 +344,49 @@
             this._dw += ((mode === 1 ? 1 : 0) - this._dw) * Math.min(1, dt2 * 6); this._vw += ((mode === 2 ? 1 : 0) - this._vw) * Math.min(1, dt2 * 6);
             const dw = this._dw, vw = this._vw;
 
+            // Click-and-hold Schwarzschild lensing: smooth ramp 54px -> ~125px while held, damped spring back on release
+            const cur = (typeof window !== "undefined") ? (window.__CURSOR__ || (hp && hp.cursor)) : null;
+            const holding = !!(cur && cur.active && cur.down && ins < 0.01);
+            const targetLensPx = holding ? 125 : this.LENS_PX;
+            const targetMass = holding ? 2.15 : 0.38;
+            if (holding) {
+                this._lensPx += (targetLensPx - this._lensPx) * (1 - Math.exp(-dt2 * 7.5));
+                this._lensVel = 0;
+            } else {
+                const acc = (targetLensPx - this._lensPx) * 140 - this._lensVel * 18;
+                this._lensVel += acc * dt2;
+                this._lensPx = Math.max(46, Math.min(135, this._lensPx + this._lensVel * dt2));
+                if (Math.abs(targetLensPx - this._lensPx) < 0.05 && Math.abs(this._lensVel) < 0.1) {
+                    this._lensPx = targetLensPx;
+                    this._lensVel = 0;
+                }
+            }
+            this._lensMass += (targetMass - this._lensMass) * (1 - Math.exp(-dt2 * 9.0));
+
             // cursor as a point-mass lens, solved on the map plane at the Local Group's depth via shared helper
-            const lensObj = (ctx && ctx.cursorLens && ins < 0.01 && this._fitted) ? ctx.cursorLens(ox, oy, oz) : null;
+            const lensObj = (ctx && ctx.cursorLens && ins < 0.01 && this._fitted) ? ctx.cursorLens(ox, oy, oz, this._lensPx, this._lensMass) : null;
             const lens = !!(lensObj && lensObj.active);
             this.lens = lens ? lensObj : null;
-            if (hp) hp.lens = this.lens;
+            if (hp) {
+                hp.yaw = this.yaw; hp.pitch = this.pitch;
+                hp.insideness = ins;
+                hp.lensPx = this._lensPx;
+                hp.lens = this.lens;
+                hp.localGroup = this.projectUV(LK_LG[0], LK_LG[1], 0);
+            }
 
             const loc = this.loc, role = this.role, bc = this.baseCol, bs = this.baseSize, dens = this.dens, tmpP = [0, 0, 0];
             const GC = LK_GC, GR = LK_GR, FX = this.fx, FY = this.fy, vMax = this.vMax, speed0 = 0.05;
             const hj = (typeof window !== "undefined") ? window.hyperspaceJourney : null;
             const warpJump = Math.max(this.insideness || 0, (hj && typeof hj.warpFactor === "number") ? hj.warpFactor : 0);
+            const vp = this.volumetricPlane;
+            vp.active = Boolean(this._fitted && this._volTexData && !(ctx && ctx.transActive));
+            vp.portrait = this.layout.portrait;
+            vp.cy = R.cy; vp.sy = R.sy; vp.cp = R.cp; vp.sp = R.sp;
+            vp.ox = ox; vp.oy = oy; vp.oz = oz; vp.scale = s;
+            vp.dw = dw; vp.vw = vw; vp.warp = warpJump;
+            vp.centredScale = (ctx && ctx.centred) ? 0.72 : 1.0;
+            vp.lens = this.lens;
             const useGpuStatic = Boolean(ctx && ctx.lkGpuSupported && !ctx.transActive);
             let cpuLimit = N;
             if (!useGpuStatic) {
@@ -430,6 +477,14 @@
             const idx = Math.max(0, Math.min((this.loc.length / 3) - 1, i | 0)), i3 = idx * 3, w = [0, 0, 0];
             this._toWorld(this.loc[i3], this.loc[i3 + 1], this.loc[i3 + 2], w);
             return out.set(w[0], w[1], w[2]);
+        }
+
+        dispose() {
+            if (this.volumetricPlane) {
+                this.volumetricPlane.active = false;
+                this.volumetricPlane.data = null;
+            }
+            this.gpuState = null;
         }
     }
 

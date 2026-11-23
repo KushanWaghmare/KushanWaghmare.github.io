@@ -344,14 +344,15 @@
         return p;
     };
 
-    let pointProg = null, celestialProg = null, starProg = null, auxProg = null, kerrProg = null, ringProg = null, ambientDustProg = null;
+    let pointProg = null, celestialProg = null, starProg = null, auxProg = null, kerrProg = null, ringProg = null, ambientDustProg = null, lkVolProg = null;
     let trailDecayProg = null, blitAddProg = null, brightPassProg = null, blurProg = null, compositeProg = null;
-    let pointUniforms = {}, celestialUniforms = {}, starUniforms = {}, auxUniforms = {}, kerrUniforms = {}, ringUniforms = {}, ambientDustUniforms = {};
+    let pointUniforms = {}, celestialUniforms = {}, starUniforms = {}, auxUniforms = {}, kerrUniforms = {}, ringUniforms = {}, ambientDustUniforms = {}, lkVolUniforms = {};
     let trailDecayUniforms = {}, blitAddUniforms = {}, brightPassUniforms = {}, blurUniforms = {}, compositeUniforms = {};
 
-    let sharedVAO = null, celestialVAO = null, auxVAO = null, quadVAO = null, ringVAO = null, ambientDustVAO = null;
+    let sharedVAO = null, celestialVAO = null, auxVAO = null, quadVAO = null, ringVAO = null, ambientDustVAO = null, lkVolVAO = null;
     let posVBO = null, prevPosVBO = null, colVBO = null, sizeVBO = null, seedVBO = null;
     let celestialVBO = null, auxPosVBO = null, auxColVBO = null, quadVBO = null, ringVBO = null, ambientDustOffsetVBO = null, ambientDustSeedVBO = null;
+    let lkVolVBO = null, lkVolIBO = null, lkVolTex = null, lkVolTexDataRef = null, lkVolIndexCount = 0;
     const CELESTIAL_STAR_COUNT = isMobileDevice() ? 2000 : 4000;
     const AMBIENT_DUST_COUNT = 1024;
 
@@ -500,6 +501,9 @@
         if (TS.VS_AMBIENT_DUST && TS.FS_AMBIENT_DUST) {
             ambientDustProg = createProgram(TS.VS_AMBIENT_DUST, TS.FS_AMBIENT_DUST);
         }
+        if (TS.VS_LK_VOLUMETRIC && TS.FS_LK_VOLUMETRIC) {
+            lkVolProg = createProgram(TS.VS_LK_VOLUMETRIC, TS.FS_LK_VOLUMETRIC);
+        }
         trailDecayProg = createProgram(TS.VS_POST_QUAD, TS.FS_TRAIL_DECAY);
         blitAddProg = createProgram(TS.VS_POST_QUAD, TS.FS_BLIT_ADD);
         brightPassProg = createProgram(TS.VS_POST_QUAD, TS.FS_BRIGHT_PASS);
@@ -538,6 +542,12 @@
         if (ambientDustProg) {
             ambientDustUniforms = getUniforms(ambientDustProg, [
                 "uViewProj", "uCamPos", "uTravelDir", "uSpeedN", "uInside", "uColour", "uTime", "uDpr", "uViewport"
+            ]);
+        }
+        if (lkVolProg) {
+            lkVolUniforms = getUniforms(lkVolProg, [
+                "uViewProj", "uLkRot", "uLkXform", "uLkFrame", "uLkLens",
+                "uDensityTex", "uLkParams", "uTime", "uOpacity", "uBloomThreshold", "uIsLight"
             ]);
         }
         trailDecayUniforms = getUniforms(trailDecayProg, ["uPrevTex", "uDecay"]);
@@ -717,6 +727,46 @@
             gl.bindVertexArray(null);
         }
 
+        // 8. Laniakea Volumetric Gas Continuum Mesh (32x24 UV grid, built once at WebGL init)
+        lkVolTex = null;
+        lkVolTexDataRef = null;
+        if (lkVolProg) {
+            const cols = 32, rows = 24;
+            const verts = new Float32Array((cols + 1) * (rows + 1) * 2);
+            let vi = 0;
+            for (let y = 0; y <= rows; y++) {
+                const v = y / rows;
+                for (let x = 0; x <= cols; x++) {
+                    verts[vi++] = x / cols;
+                    verts[vi++] = v;
+                }
+            }
+            const indices = new Uint16Array(cols * rows * 6);
+            let ii = 0;
+            for (let y = 0; y < rows; y++) {
+                for (let x = 0; x < cols; x++) {
+                    const a = y * (cols + 1) + x;
+                    const b = a + 1;
+                    const c = a + (cols + 1);
+                    const d = c + 1;
+                    indices[ii++] = a; indices[ii++] = b; indices[ii++] = c;
+                    indices[ii++] = b; indices[ii++] = d; indices[ii++] = c;
+                }
+            }
+            lkVolIndexCount = indices.length;
+            lkVolVAO = gl.createVertexArray();
+            gl.bindVertexArray(lkVolVAO);
+            lkVolVBO = gl.createBuffer();
+            gl.bindBuffer(gl.ARRAY_BUFFER, lkVolVBO);
+            gl.bufferData(gl.ARRAY_BUFFER, verts, gl.STATIC_DRAW);
+            gl.enableVertexAttribArray(0);
+            gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
+            lkVolIBO = gl.createBuffer();
+            gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, lkVolIBO);
+            gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, indices, gl.STATIC_DRAW);
+            gl.bindVertexArray(null);
+        }
+
         rtWidth = 0;
         rtHeight = 0;
         lkStaticVboUploaded = false;
@@ -763,7 +813,7 @@
     const LENS_PX = 54;
     const lensState = { wx: 0, wy: 0, wz: 0, thE: 0, thE2: 0, k: 0.38, active: false, x: 0, y: 0, r: LENS_PX };
     Object.defineProperty(ctxState, "dpr", { get: () => dpr, configurable: true });   // device pixel ratio, for pixel-grid formations
-    ctxState.cursorLens = (ox, oy, oz) => {
+    ctxState.cursorLens = (ox, oy, oz, customLensPx, customStrength) => {
         lensState.active = false;
         const cur = (typeof window !== "undefined") && (window.__CURSOR__ || (window.__LANIAKEA_MAP__ && window.__LANIAKEA_MAP__.cursor));
         if (!cur || !cur.active || ctxState.transActive) return lensState;
@@ -786,11 +836,13 @@
         lensState.wz = oz;
         const pxPerUnit = 0.5 * (Math.hypot(ax, ay) + Math.hypot(bx, by));
         if (pxPerUnit <= 1e-6) return lensState;
-        const str = typeof cur.strength === "number" ? cur.strength : (cur.down ? 2.2 : 0.38);
-        const thE = (LENS_PX * (0.78 + 0.58 * str)) / pxPerUnit;
+        const str = typeof customStrength === "number" ? customStrength : (typeof cur.strength === "number" ? cur.strength : (cur.down ? 2.2 : 0.38));
+        const rPx = typeof customLensPx === "number" ? customLensPx : (LENS_PX * (0.78 + 0.58 * str));
+        const thE = rPx / pxPerUnit;
         lensState.thE = thE;
         lensState.thE2 = thE * thE;
         lensState.k = str;
+        lensState.r = rPx;
         lensState.x = cur.x;
         lensState.y = cur.y;
         lensState.active = true;
@@ -4164,7 +4216,8 @@
         const isFlying = trans.active || (exploreMorph.active && !exploreMorph.simple);
         const activeU = trans.active ? trans.u : (exploreMorph.active ? exploreMorph.t : 0.0);
         const liveVs = isFlying ? flightSpeed(activeU, trans.active ? (trans.v0 || 0.0) : 0.0) : 0.0;
-        const maxStreakPx = isFlying ? (32.0 + 64.0 * liveVs) : 20.0;
+        const lkWarp = (activeRenderForm && activeRenderForm.gpuState && activeRenderForm.gpuState.active) ? (activeRenderForm.gpuState.warp || 0.0) : 0.0;
+        const maxStreakPx = Math.max(isFlying ? (32.0 + 64.0 * liveVs) : 20.0, 20.0 + 68.0 * lkWarp);
         const streakScale = isFlying ? (1.2 + 2.2 * liveVs) : postState.streakScale;
 
         const activeOrigin = activeRenderForm && activeRenderForm.origin ? activeRenderForm.origin : null;
@@ -4414,6 +4467,46 @@
             gl.bindVertexArray(null);
         }
 
+        // 2d-ii. Laniakea IllustrisTNG Volumetric Gas Continuum Plane (strictly sub-bloom, behind galaxies)
+        if (activeRenderForm && activeRenderForm.volumetricPlane && activeRenderForm.volumetricPlane.active && trans.auxOpacity > 0.005 && lkVolProg && lkVolVAO && !isLight) {
+            const vp = activeRenderForm.volumetricPlane;
+            if (vp.data && (!lkVolTex || lkVolTexDataRef !== vp.data)) {
+                if (lkVolTex) gl.deleteTexture(lkVolTex);
+                lkVolTex = gl.createTexture();
+                gl.bindTexture(gl.TEXTURE_2D, lkVolTex);
+                gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
+                gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+                gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+                gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+                gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+                gl.texImage2D(gl.TEXTURE_2D, 0, gl.R8, vp.width, vp.height, 0, gl.RED, gl.UNSIGNED_BYTE, vp.data);
+                gl.bindTexture(gl.TEXTURE_2D, null);
+                lkVolTexDataRef = vp.data;
+            }
+            if (lkVolTex) {
+                const volBloomThr = (activeRenderForm && activeRenderForm.bloomThreshold) || LOOK.bloomThreshold || 1.0;
+                gl.blendFunc(gl.ONE, gl.ONE);
+                gl.useProgram(lkVolProg);
+                gl.uniformMatrix4fv(lkVolUniforms.uViewProj, false, effVP);
+                gl.uniform4f(lkVolUniforms.uLkRot, vp.cy, vp.sy, vp.cp, vp.sp);
+                gl.uniform4f(lkVolUniforms.uLkXform, vp.ox, vp.oy, vp.oz, vp.scale);
+                gl.uniform4f(lkVolUniforms.uLkFrame, vp.lgU, vp.lgV, vp.aspect, vp.portrait ? 1.0 : 0.0);
+                const VL = vp.lens && vp.lens.active ? vp.lens : null;
+                gl.uniform4f(lkVolUniforms.uLkLens, VL ? VL.wx : 0.0, VL ? VL.wy : 0.0, VL ? VL.thE2 : 0.0, VL ? VL.k : 0.0);
+                gl.uniform4f(lkVolUniforms.uLkParams, vp.dw || 0.0, vp.warp || 0.0, vp.centredScale || 1.0, vp.vw || 0.0);
+                gl.uniform1f(lkVolUniforms.uTime, isReducedMotion() ? 0.0 : simTime);
+                gl.uniform1f(lkVolUniforms.uOpacity, (vp.opacity !== undefined ? vp.opacity : 1.0) * trans.auxOpacity * simIngress.opacity);
+                gl.uniform1f(lkVolUniforms.uBloomThreshold, volBloomThr);
+                gl.uniform1f(lkVolUniforms.uIsLight, isLight ? 1.0 : 0.0);
+                gl.activeTexture(gl.TEXTURE0);
+                gl.bindTexture(gl.TEXTURE_2D, lkVolTex);
+                gl.uniform1i(lkVolUniforms.uDensityTex, 0);
+                gl.bindVertexArray(lkVolVAO);
+                gl.drawElements(gl.TRIANGLES, lkVolIndexCount, gl.UNSIGNED_SHORT, 0);
+                gl.bindVertexArray(null);
+            }
+        }
+
         // 2e. Composite persistent trailed particle swarm into sceneRT (suppressed during geodesic debugging)
         if (debugMode === 0) {
             if (isLight) {
@@ -4589,6 +4682,11 @@
             if (celestialVAO) { gl.deleteVertexArray(celestialVAO); celestialVAO = null; }
             if (celestialVBO) { gl.deleteBuffer(celestialVBO); celestialVBO = null; }
             if (celestialProg) { gl.deleteProgram(celestialProg); celestialProg = null; }
+            if (lkVolTex) { gl.deleteTexture(lkVolTex); lkVolTex = null; lkVolTexDataRef = null; }
+            if (lkVolVAO) { gl.deleteVertexArray(lkVolVAO); lkVolVAO = null; }
+            if (lkVolVBO) { gl.deleteBuffer(lkVolVBO); lkVolVBO = null; }
+            if (lkVolIBO) { gl.deleteBuffer(lkVolIBO); lkVolIBO = null; }
+            if (lkVolProg) { gl.deleteProgram(lkVolProg); lkVolProg = null; }
         }
     };
 
