@@ -450,6 +450,7 @@
         this._tmpTangentLook = { x: 0.0, y: 0.0, z: 0.0 };
         this._awayPos = { x: 0.0, y: 2.5, z: -48.0 };
         this._awayVel = { x: 0.0, y: 1.0, z: -18.0 };
+        this._shipNdc = (root.THREE && typeof root.THREE.Vector3 === "function") ? new root.THREE.Vector3() : null;
 
         this._listeners = [];
         this.canvas = null;
@@ -507,6 +508,25 @@
 
     HyperspaceJourneyController.prototype._getStageManager = function () {
         return root.STAGE_MANAGER || (root.KW && root.KW.STAGE_MANAGER) || null;
+    };
+
+    HyperspaceJourneyController.prototype._syncShipScreenPos = function (w, h) {
+        var sm = this._getStageManager();
+        if (!sm || typeof sm.setShipScreenPos !== "function") return;
+        if (!this.spacecraft || !this.spacecraft.group || !this.spacecraft.group.visible || !this.camera || !this._shipNdc) {
+            sm.setShipScreenPos(0, 0, false);
+            return;
+        }
+        this._shipNdc.copy(this.spacecraft.group.position).project(this.camera);
+        if (!Number.isFinite(this._shipNdc.x) || !Number.isFinite(this._shipNdc.y) || this._shipNdc.z < -1.0 || this._shipNdc.z > 1.0) {
+            sm.setShipScreenPos(0, 0, false);
+            return;
+        }
+        var vw = Math.max(1, w || (typeof window !== "undefined" ? window.innerWidth : 1280));
+        var vh = Math.max(1, h || (typeof window !== "undefined" ? window.innerHeight : 720));
+        var sx = (this._shipNdc.x * 0.5 + 0.5) * vw;
+        var sy = (0.5 - this._shipNdc.y * 0.5) * vh;
+        sm.setShipScreenPos(sx, sy, true);
     };
 
     HyperspaceJourneyController.prototype._computeLookAtQuat = function (fromPos, targetPos) {
@@ -749,6 +769,7 @@
             this.isTransitioning = false;
             this.warpFactor = 0.0;
             this._setOverlayVisibility(false, false, false);
+            this._syncShipScreenPos();
             this._setUiOpacity(null);
             this._setSimIngress(0.0, 1.0, 1.0);
             if (sm && typeof sm.activate === "function") sm.activate(null);
@@ -1154,6 +1175,7 @@
                 cs.enablePointerBanking = st.t >= TIMELINE.HANDOFF_START && destKey !== "intro";
                 this.spacecraft.update(dt, cs);
             }
+            this._syncShipScreenPos(w, h);
 
             if (this.renderer && this.scene && this.camera) {
                 this.renderer.render(this.scene, this.camera);
@@ -1201,6 +1223,7 @@
             idleCraft.enablePointerBanking = true;
             this.spacecraft.update(dt, idleCraft);
         }
+        this._syncShipScreenPos(w, h);
 
         if (this.currentIndex > 0 && this.renderer && this.scene && this.camera) {
             this.renderer.render(this.scene, this.camera);

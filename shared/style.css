@@ -2552,8 +2552,8 @@ html[data-layout="callout"] .snap-section {
     align-items: center;
     padding-top: max(50px, 5.8vh) !important;
     padding-bottom: max(26px, 3.2vh) !important;
-    padding-left: clamp(20px, 2.5vw, 44px);
-    padding-right: clamp(20px, 2.5vw, 44px);
+    padding-left: clamp(24px, 4vw, 64px);
+    padding-right: clamp(24px, 4vw, 64px);
 }
 
 html[data-layout="callout"] .snap-inner,
@@ -2601,6 +2601,7 @@ html[data-layout="callout"] .kw-editorial-col {
     min-height: 0 !important;
     height: auto !important;
     max-height: calc(100vh - 120px) !important;
+    padding-bottom: max(20px, env(safe-area-inset-bottom)) !important;
     overflow-y: auto !important;
     scrollbar-width: none !important;
 }
@@ -3714,48 +3715,7 @@ html[data-life-mode="simple"] .hero .snap-cue {
     }
 }
 
-/* ---------- Phase 5: Reticle Cursor, Stage HUD, Scrubber & Dot Rail ---------- */
-#kw-cursor,
-#kw-cursor-trail {
-    display: none;
-}
-
-@media (hover: hover) and (pointer: fine) {
-    #kw-cursor-trail {
-        display: block;
-        position: fixed;
-        inset: 0;
-        width: 100%;
-        height: 100%;
-        pointer-events: none;
-        z-index: 9997;
-    }
-    #kw-cursor {
-        display: block;
-        position: fixed;
-        top: 0;
-        left: 0;
-        width: 18px;
-        height: 18px;
-        margin: -9px 0 0 -9px;
-        border-radius: 50%;
-        border: 1px solid rgba(var(--a), 0.72);
-        background: rgba(var(--a), 0.04);
-        pointer-events: none;
-        z-index: 9998;
-        scale: 1;
-        transition: scale var(--dur-fast, 180ms) var(--ease-out, cubic-bezier(0.22, 1, 0.36, 1)),
-                    border-color var(--dur-fast, 180ms) ease,
-                    background-color var(--dur-fast, 180ms) ease,
-                    opacity var(--dur-fast, 180ms) ease;
-        will-change: transform, scale;
-    }
-    #kw-cursor.is-active {
-        scale: 1.65;
-        border-color: rgba(var(--a), 0.95);
-        background: rgba(var(--a), 0.10);
-    }
-}
+/* ---------- Phase 5: Stage HUD, Scrubber & Dot Rail ---------- */
 
 /* Stage HUD breadcrumb & opt-in telemetry (toggled via .is-telem-open) */
 .kw-hud-crumb {
@@ -3807,10 +3767,6 @@ html[data-life-mode="simple"] .hero .snap-cue {
 }
 
 @media (prefers-reduced-motion: reduce) {
-    #kw-cursor,
-    #kw-cursor-trail {
-        display: none !important;
-    }
     .snap-dots::after {
         transition: none !important;
     }
@@ -4102,6 +4058,7 @@ html[data-life-mode="simple"] .hero .snap-cue {
 
 /* ---------- Interactive Two-Chip Section Equation Pill (.kw-eq-hud) ---------- */
 .kw-eq-hud {
+    position: relative;
     background: rgba(8, 13, 28, 0.78);
     border: 1px solid rgba(255, 255, 255, 0.13);
     border-radius: 11px;
@@ -4120,12 +4077,64 @@ html[data-life-mode="simple"] .hero .snap-cue {
     display: flex;
     flex-wrap: wrap;
     align-items: baseline;
-    gap: 4px 2px;
+    row-gap: 4px;
+    column-gap: 2px;
+    padding-right: 24px;
     font-family: "KaTeX_Math", "KaTeX_Main", "STIX Two Math", "Cambria Math", Georgia, serif;
     font-size: clamp(0.92rem, 1.35vw, 1.08rem);
     line-height: 1.45;
     letter-spacing: 0.015em;
     color: rgba(226, 234, 250, 0.88);
+}
+
+.kw-eq-collapse {
+    position: absolute;
+    top: 6px;
+    right: 7px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 20px;
+    height: 20px;
+    padding: 0 5px;
+    border: 1px solid rgba(255, 255, 255, 0.14);
+    border-radius: 5px;
+    background: rgba(255, 255, 255, 0.05);
+    color: rgba(210, 224, 248, 0.78);
+    font-family: "Space Grotesk", "Inter", system-ui, sans-serif;
+    font-size: 0.78rem;
+    line-height: 1;
+    cursor: pointer;
+    transition: background-color 0.16s ease, border-color 0.16s ease, color 0.16s ease;
+}
+
+.kw-eq-collapse:hover,
+.kw-eq-collapse:focus-visible {
+    background: rgba(120, 190, 255, 0.16);
+    border-color: rgba(150, 210, 255, 0.48);
+    color: rgba(240, 248, 255, 0.96);
+    outline: none;
+}
+
+.kw-eq-hud.is-collapsed {
+    padding: 4px 10px;
+}
+
+.kw-eq-hud.is-collapsed .kw-eq-row,
+.kw-eq-hud.is-collapsed .kw-eq-readout,
+.kw-eq-hud.is-collapsed .kw-eq-legend {
+    display: none;
+}
+
+.kw-eq-hud.is-collapsed .kw-eq-collapse {
+    position: static;
+    height: auto;
+    padding: 2px 4px;
+    border-color: transparent;
+    background: transparent;
+    font-size: 0.74rem;
+    letter-spacing: 0.04em;
+    color: rgba(218, 232, 252, 0.88);
 }
 
 .kw-eq-row i {
@@ -4203,11 +4212,64 @@ html[data-life-mode="simple"] .hero .snap-cue {
     text-align: right;
 }
 
+.kw-eq-legend {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    gap: 6px 14px;
+    margin-top: 7px;
+    padding-top: 6px;
+    border-top: 1px solid rgba(255, 255, 255, 0.08);
+    font-family: "Space Grotesk", "Inter", system-ui, sans-serif;
+    font-size: 0.71rem;
+    letter-spacing: 0.025em;
+    color: rgba(206, 222, 248, 0.80);
+}
+
+.kw-eq-legend > span {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    white-space: nowrap;
+}
+
+.kw-leg-dot {
+    display: inline-block;
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    flex-shrink: 0;
+}
+
+.kw-leg-amber {
+    background: #f59e0b;
+    box-shadow: 0 0 6px rgba(245, 158, 11, 0.65);
+}
+
+.kw-leg-blue {
+    background: #3b82f6;
+    box-shadow: 0 0 6px rgba(59, 130, 246, 0.65);
+}
+
+.kw-leg-cyan {
+    background: #24c7f0;
+    box-shadow: 0 0 6px rgba(36, 199, 240, 0.72);
+}
+
+.kw-leg-gold {
+    background: #f5ad47;
+    box-shadow: 0 0 6px rgba(245, 173, 71, 0.72);
+}
+
+.kw-leg-sep {
+    opacity: 0.5;
+}
+
 /* Bottom-right Laniakea intro equation HUD */
 .kw-eq-hud--laniakea {
     position: absolute;
     right: clamp(18px, 2.8vw, 38px);
-    bottom: clamp(22px, 3vh, 34px);
+    bottom: max(clamp(20px, 3vh, 34px), env(safe-area-inset-bottom));
     z-index: 25;
     margin: 0;
     padding: 9px 13px;
@@ -4216,6 +4278,30 @@ html[data-life-mode="simple"] .hero .snap-cue {
 
 .kw-eq-hud--laniakea .kw-eq-row {
     font-size: clamp(0.8rem, 1.05vw, 0.94rem);
+}
+
+@media (max-height: 760px) {
+    .kw-eq-hud {
+        padding: 7px 11px;
+        margin: 6px 0 8px;
+    }
+    .kw-eq-row {
+        font-size: clamp(0.82rem, 1.15vw, 0.94rem);
+        line-height: 1.35;
+    }
+    .kw-eq-readout {
+        font-size: 0.70rem;
+        margin-top: 4px;
+    }
+    .kw-eq-legend {
+        margin-top: 5px;
+        padding-top: 5px;
+        font-size: 0.68rem;
+    }
+    .kw-eq-hud--laniakea {
+        bottom: max(12px, env(safe-area-inset-bottom));
+        padding: 7px 11px;
+    }
 }
 
 @media (max-width: 680px) {

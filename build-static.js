@@ -125,7 +125,7 @@ const hubPage = () => `
                     </a>
                 </div>
             </div>
-            <div class="sim-tag" aria-hidden="true">${SLIDE_SIMS[`hub:domain-${k}`].caption}</div>
+            <div class="sim-tag" aria-hidden="true">${k === "math" ? "Conformal Map · ζ(½ + 14.1347i) = 0 · Click for 3D analysis" : SLIDE_SIMS[`hub:domain-${k}`].caption}</div>
             <a class="snap-cue" href="#${nextKey}">${nextLabel}</a>
         </section>`;
         }).join("")}
@@ -605,7 +605,6 @@ const buildHTML = ({ filename, domain, pageType, title, desc, mainContent }) => 
     <script defer src="shared/simulations/math/diffusion-math.js?v=${STYLE_VER}"></script>
     <script defer src="shared/simulations/math/mobius-math.js?v=${STYLE_VER}"></script>
     <script defer src="shared/simulations/math/lattice-math.js?v=${STYLE_VER}"></script>
-    <script defer src="shared/simulations/math/cy-math.js?v=${STYLE_VER}"></script>
     <!-- Simulations: Quantum & Black Hole Physics -->
     <script defer src="shared/simulations/quantum/qsim-math.js?v=${STYLE_VER}"></script>
     <script defer src="shared/simulations/blackhole/blackhole-physics.js?v=${STYLE_VER}"></script>
@@ -629,7 +628,7 @@ const buildHTML = ({ filename, domain, pageType, title, desc, mainContent }) => 
     <script defer src="https://cdn.jsdelivr.net/npm/three@0.147.0/examples/js/loaders/DRACOLoader.js"></script>${pageType === "hub" ? `
     <!-- Modular Section 3D Stages -->
     <script defer src="shared/simulations/stages/StageManager.js?v=${STYLE_VER}"></script>
-    <script defer src="shared/simulations/stages/CliffordPolytopeStage.js?v=${STYLE_VER}"></script>` : ""}
+    <script defer src="shared/simulations/stages/RiemannZetaStage.js?v=${STYLE_VER}"></script>` : ""}
     <script defer src="shared/simulations/hyperspace/HyperspaceEngine.js?v=${STYLE_VER}"></script>
     <script defer src="shared/simulations/hyperspace/SpacecraftController.js?v=${STYLE_VER}"></script>
     <script defer src="shared/simulations/hyperspace/HyperspaceAudio.js?v=${STYLE_VER}"></script>

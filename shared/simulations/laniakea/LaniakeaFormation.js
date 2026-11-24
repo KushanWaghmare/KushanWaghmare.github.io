@@ -148,14 +148,40 @@
             const N = buffer.maxCount, seeds = buffer.seeds;
             if (!this.dRaw || !this.d || !this.cdf || !this.fx || !this.fy || !this.dCoarse) {
                 const raw = atob(LK_DENSITY), d = new Float32Array(LK_COLS * LK_ROWS), dRaw = new Float32Array(LK_COLS * LK_ROWS), cdf = new Float32Array(d.length);
-                const volTex = new Uint8Array(LK_COLS * LK_ROWS);
+                const vSrc = new Float32Array(d.length), vTmp = new Float32Array(d.length), volTex = new Uint8Array(LK_COLS * LK_ROWS);
                 let acc = 0;
                 for (let i = 0; i < d.length; i++) {
-                    const cx = i % LK_COLS, cy = (i / LK_COLS) | 0, q = cy >= LK_ROWS - 12 ? 0 : raw.charCodeAt(i) / 255;
-                    const edge = cy >= LK_ROWS - 12 ? 0 : lkStep(0, 5, cx) * lkStep(LK_COLS - 1, LK_COLS - 6, cx) * lkStep(0, 5, cy) * lkStep(LK_ROWS - 12, LK_ROWS - 18, cy);
-                    const vg = cy >= LK_ROWS - 12 ? 0 : lkVig((cx + 0.5) / LK_COLS, (cy + 0.5) / LK_ROWS);
-                    dRaw[i] = q * q * edge; d[i] = dRaw[i] * vg; acc += cy >= LK_ROWS - 12 ? 0 : (Math.pow(d[i], 0.9) + 0.0009 * vg); cdf[i] = acc;
-                    volTex[i] = Math.min(255, Math.round(Math.sqrt(Math.max(0, dRaw[i])) * 255));
+                    const cx = i % LK_COLS, cy = (i / LK_COLS) | 0;
+                    const masked = cy < 6 || cy >= LK_ROWS - 12;
+                    const q = masked ? 0 : raw.charCodeAt(i) / 255;
+                    const edge = masked ? 0 : lkStep(0, 5, cx) * lkStep(LK_COLS - 1, LK_COLS - 6, cx) * lkStep(6, 12, cy) * lkStep(LK_ROWS - 12, LK_ROWS - 18, cy);
+                    const vg = masked ? 0 : lkVig((cx + 0.5) / LK_COLS, (cy + 0.5) / LK_ROWS);
+                    dRaw[i] = q * q * edge; d[i] = dRaw[i] * vg; acc += masked ? 0 : (Math.pow(d[i], 0.68) + 0.0009 * vg); cdf[i] = acc;
+                    vSrc[i] = Math.sqrt(Math.max(0, dRaw[i]));
+                }
+                const blurK = [0.06, 0.12, 0.20, 0.24, 0.20, 0.12, 0.06];
+                for (let cy = 0; cy < LK_ROWS; cy++) {
+                    const row = cy * LK_COLS;
+                    for (let cx = 0; cx < LK_COLS; cx++) {
+                        let s = 0;
+                        for (let o = -3; o <= 3; o++) {
+                            const x = Math.min(LK_COLS - 1, Math.max(0, cx + o));
+                            s += vSrc[row + x] * blurK[o + 3];
+                        }
+                        vTmp[row + cx] = s;
+                    }
+                }
+                for (let cy = 0; cy < LK_ROWS; cy++) {
+                    const row = cy * LK_COLS;
+                    for (let cx = 0; cx < LK_COLS; cx++) {
+                        let s = 0;
+                        for (let o = -3; o <= 3; o++) {
+                            const y = Math.min(LK_ROWS - 1, Math.max(0, cy + o));
+                            s += vTmp[y * LK_COLS + cx] * blurK[o + 3];
+                        }
+                        const val = s * lkStep(0.05, 0.22, s);
+                        volTex[row + cx] = Math.min(255, Math.round(val * 255));
+                    }
                 }
                 for (let i = 0; i < cdf.length; i++) cdf[i] /= acc;
                 this.dRaw = dRaw; this.d = d; this.cdf = cdf; this._volTexData = volTex; this._buildField(dRaw);
@@ -163,7 +189,7 @@
             this.volumetricPlane.data = this._volTexData;
             const d = this.d, cdf = this.cdf;
             const pick = (x) => { let lo = 0, hi = cdf.length - 1; while (lo < hi) { const m = (lo + hi) >> 1; if (cdf[m] < x) lo = m + 1; else hi = m; } return lo; };
-            const uMin = 2 / LK_COLS, uMax = (LK_COLS - 2) / LK_COLS, vMin = 2 / LK_ROWS, vMaxValid = (LK_ROWS - 13) / LK_ROWS;
+            const uMin = 2 / LK_COLS, uMax = (LK_COLS - 2) / LK_COLS, vMin = 6 / LK_ROWS, vMaxValid = (LK_ROWS - 13) / LK_ROWS;
 
             this.role = new Uint8Array(N); this.loc = new Float32Array(N * 3); this.baseCol = new Float32Array(N * 3); this.baseSize = new Float32Array(N); this.dens = new Float32Array(N);
             this.fdx = new Float32Array(N); this.fdy = new Float32Array(N); this.slen = new Float32Array(N); this.tu = new Float32Array(N); this.tv = new Float32Array(N); this.age = new Float32Array(N); this.life = new Float32Array(N); this.tspeed = new Float32Array(N);
@@ -181,7 +207,7 @@
                 }
                 this.role[i] = 1;
                 const c = pick(seeds[i4]), cx = c % LK_COLS, cy = (c / LK_COLS) | 0, dd = d[c];
-                const sig = dd > 0.25 ? 1.5 : 1.0;
+                const sig = 1.05;
                 let u = (cx + 0.5 + (seeds[i4 + 1] + lkHash(i, 8) - 1) * sig) / LK_COLS, v = (cy + 0.5 + (seeds[i4 + 2] + lkHash(i, 9) - 1) * sig) / LK_ROWS;
                 u = Math.min(uMax, Math.max(uMin, u)); v = Math.min(vMaxValid, Math.max(vMin, v));
                 // Zel'dovich-style anisotropy: dense structures stretch along the local flow (pancakes / filaments)
@@ -194,14 +220,15 @@
                 }
                 this.tu[i] = u; this.tv[i] = v;
                 this._localOf(u, v, l);
-                const zs = (lkHash(i, 10) + lkHash(i, 11) - 1) * (0.05 + 0.20 * dd);
+                const zs = (lkHash(i, 10) + lkHash(i, 11) - 1) * (0.045 + 0.12 * Math.sqrt(dd));
                 this.tspeed[i] = zs;
                 this.loc[i3] = l[0]; this.loc[i3 + 1] = l[1]; this.loc[i3 + 2] = l[2] + zs; this.dens[i] = dd;
                 // anisotropic sprite axis: the local flow direction expressed in the map's local frame (shader stretches along pos - prevPos)
                 if (dd > 0.10 && vel.mag > 1) {
                     const fdx = vel.vx / vel.mag, fdy = vel.vy / vel.mag;
                     if (this.layout.portrait) { this.fdx[i] = fdy; this.fdy[i] = -fdx; } else { this.fdx[i] = fdx; this.fdy[i] = -fdy; }
-                    this.slen[i] = (lkHash(i, 17) < 0.5 ? -1 : 1) * (2.5 + 9.0 * Math.min(1, dd * 2.0));   // screen px of elongation, random sign -> symmetric
+                    const vNorm = Math.min(1, vel.mag / 450);
+                    this.slen[i] = (lkHash(i, 17) < 0.5 ? -1 : 1) * (1.0 + 3.0 * Math.min(1, dd * 1.5) * vNorm);   // screen px of elongation, random sign -> symmetric
                 }
                 // Doppler tint: v_r = v_p · r̂ + H0 d  (km/s). Rich amber-gold infall basin -> deep cyan/cobalt outer voids.
                 const rx = (u - LK_LG[0]) * LK_ASPECT, ry = (v - LK_LG[1]), rr = Math.hypot(rx, ry) + 1e-6;
@@ -224,7 +251,7 @@
                     const warmBoost = Math.min(1, dd * 1.4) * 0.05 * (1 - 0.7 * k);
                     cr = lkMix(cr, 1.06, warmBoost); cg = lkMix(cg, 0.54, warmBoost); cb = lkMix(cb, 0.09, warmBoost);
                 }
-                const b = 0.095 + 0.17 * Math.pow(seeds[i4 + 3], 2.2) + 0.065 * dd;
+                const b = 0.135 + 0.20 * Math.pow(seeds[i4 + 3], 2.0) + 0.085 * dd;
                 this.baseCol[i3] = cr * b; this.baseCol[i3 + 1] = cg * b; this.baseCol[i3 + 2] = cb * b;
                 this.baseSize[i] = 0.85 + 0.9 * Math.pow(seeds[i4 + 3], 2.2) + 0.5 * dd;
             }
@@ -331,9 +358,9 @@
             this._syncPrev = false;
             const hp = window.__LANIAKEA_MAP__;
             const N = buffer.count, pos = buffer.positions, col = buffer.colours, sz = buffer.sizes, seeds = buffer.seeds, prev = buffer.prevPositions;
-            const ptrX = (ctx && ctx.pointerX) || 0, ptrY = (ctx && ctx.pointerY) || 0;
-            this.yaw = 0.34 * Math.sin(t * 0.11) + ptrX * 0.55;
-            this.pitch = 0.16 * Math.sin(t * 0.083 + 1.0) - 0.10 + ptrY * 0.30;
+            this.yaw = 0;
+            this.pitch = 0;
+            if (hp) { hp.yaw = 0; hp.pitch = 0; }
             const ins = this.insideness || 0, s = this.scale * (1 + 0.75 * ins);
             const R = this._R; R.cy = Math.cos(this.yaw); R.sy = Math.sin(this.yaw); R.cp = Math.cos(this.pitch); R.sp = Math.sin(this.pitch);
             const ox = this.origin.x + this.shift.x, oy = this.origin.y + this.shift.y, oz = this.origin.z + this.shift.z;

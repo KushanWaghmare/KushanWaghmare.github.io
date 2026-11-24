@@ -2374,7 +2374,7 @@ const initNavSim = (c) => {
 
         const SECTION_HERO_META = [
             { sub: "LOCAL GROUP · MILKY WAY", locus: "● HERO PARTICLE LAUNCH POINT", coords: "RA 12h · −27°" },
-            { sub: "CALABI–YAU QUINTIC MANIFOLD", locus: "● BRANCH SEAM SINGULARITY", coords: "c₁ = 0 · h¹¹ = 1" },
+            { sub: "RIEMANN ZETA CRITICAL STRIP", locus: "● NON-TRIVIAL ZERO WELLS", coords: "Re(s) = ½ · ζ(½ + iγₙ) = 0" },
             { sub: "KERR BLACK HOLE (a/M = 0.95)", locus: "● RELATIVISTIC ISCO ORBIT", coords: "r_isco = 1.94M" },
             { sub: "REVERSE-TIME DIFFUSION SDE", locus: "● ZERO-ENTROPY SCORE ATTRACTOR", coords: "∇_x log p_t(x)" },
             { sub: "ROUGH BERGOMI VOLATILITY SURFACE", locus: "● STOCHASTIC LOCAL VOLATILITY APEX", coords: "H ≈ 0.10 · η = 1.9" },
@@ -2604,28 +2604,54 @@ const initNavSim = (c) => {
                 const fs = Math.max(9.5, Math.min(15, L * 0.0128)); ctx.textBaseline = "middle";
                 const ins = clamp01(typeof M.insideness === "number" ? M.insideness : ((M.formation && M.formation.insideness) || 0));
 
-                // Local Group ("You Are Here") hairline astrophysical reticle + default label
+                // Local Group ("You Are Here") hairline astrophysical reticle + default label + distance scale rings
                 const lgPt = (M.localGroup && Number.isFinite(M.localGroup.x))
                     ? M.localGroup
                     : (M.LG ? M.projectUV(M.LG[0], M.LG[1], 0) : null);
                 if (lgPt) {
                     const lx = lgPt.x - ox, ly = lgPt.y - oy;
                     if (lx >= -40 && lx <= W + 40 && ly >= -40 && ly <= H + 40) {
+                        // Cosmological distance scale rings (100 / 200 / 300 Mly) centred on Local Group
+                        ctx.save();
+                        const mlyH = M.mlyH || 320;
+                        const arcAng = -Math.PI * 0.25;
+                        ctx.strokeStyle = `rgba(160, 195, 245, ${(0.10 * laniakeaAlpha).toFixed(3)})`;
+                        ctx.lineWidth = 1;
+                        ctx.setLineDash([3, 6]);
+                        ctx.font = `500 ${Math.max(8, 8.5 * k)}px ${mono}`;
+                        ctx.fillStyle = `rgba(160, 195, 245, ${(0.34 * laniakeaAlpha).toFixed(3)})`;
+                        ctx.textAlign = "left";
+                        ctx.textBaseline = "middle";
+                        for (const mly of [100, 200, 300]) {
+                            const rMly = (mly / mlyH) * unitPx;
+                            if (rMly < 16 || rMly > Math.max(W, H) * 1.4) continue;
+                            ctx.beginPath();
+                            ctx.arc(lx, ly, rMly, 0, TAU);
+                            ctx.stroke();
+                            const tx = lx + Math.cos(arcAng) * rMly + 4;
+                            const ty = ly + Math.sin(arcAng) * rMly - 4;
+                            if (tx > 12 && tx < W - 48 && ty > 12 && ty < H - 12) {
+                                ctx.fillText(`${mly} Mly`, tx, ty);
+                            }
+                        }
+                        ctx.setLineDash([]);
+                        ctx.restore();
+
                         const lockPulse = reduced ? 0 : (0.5 + 0.5 * Math.sin(tSec * 5.2));
-                        const rInner = (11.5 - 2.4 * ins) * k;
-                        const rOuter = (19.5 - 4.8 * ins) * k;
-                        const retAlpha = (0.34 + 0.56 * ins) * laniakeaAlpha;
+                        const rInner = (14.0 - 2.4 * ins) * k;
+                        const rOuter = (23.0 - 4.8 * ins) * k;
+                        const retAlpha = (0.68 + 0.30 * ins) * laniakeaAlpha;
                         const rot = reduced ? 0 : (tSec * (0.14 + 0.95 * ins));
 
                         ctx.save();
                         ctx.globalCompositeOperation = "lighter";
                         ctx.strokeStyle = `rgba(186,226,255,${retAlpha.toFixed(3)})`;
-                        ctx.lineWidth = 0.85 + 0.45 * ins;
+                        ctx.lineWidth = 0.95 + 0.45 * ins;
                         ctx.beginPath(); ctx.arc(lx, ly, rInner, 0, TAU); ctx.stroke();
 
                         // 4 hairline segmented locking arcs
-                        ctx.strokeStyle = `rgba(145,212,255,${((0.22 + 0.62 * ins) * laniakeaAlpha).toFixed(3)})`;
-                        ctx.lineWidth = 0.8 + 0.35 * ins;
+                        ctx.strokeStyle = `rgba(145,212,255,${((0.46 + 0.46 * ins) * laniakeaAlpha).toFixed(3)})`;
+                        ctx.lineWidth = 0.85 + 0.35 * ins;
                         for (let q = 0; q < 4; q++) {
                             const a0 = rot + q * (TAU * 0.25) + 0.18;
                             ctx.beginPath(); ctx.arc(lx, ly, rOuter, a0, a0 + 0.52); ctx.stroke();
@@ -2633,14 +2659,24 @@ const initNavSim = (c) => {
 
                         // 4 cardinal hairline crosshair ticks
                         const t0 = rInner + 3 * k, t1 = rOuter + 4.5 * k;
-                        ctx.strokeStyle = `rgba(210,235,255,${((0.28 + 0.54 * ins) * laniakeaAlpha).toFixed(3)})`;
-                        ctx.lineWidth = 0.8;
+                        ctx.strokeStyle = `rgba(210,235,255,${((0.52 + 0.42 * ins) * laniakeaAlpha).toFixed(3)})`;
+                        ctx.lineWidth = 0.85;
                         ctx.beginPath();
                         ctx.moveTo(lx - t1, ly); ctx.lineTo(lx - t0, ly);
                         ctx.moveTo(lx + t0, ly); ctx.lineTo(lx + t1, ly);
                         ctx.moveTo(lx, ly - t1); ctx.lineTo(lx, ly - t0);
                         ctx.moveTo(lx, ly + t0); ctx.lineTo(lx, ly + t1);
                         ctx.stroke();
+
+                        // Subtle continuous breathing pulse ring even at rest
+                        if (!reduced) {
+                            const ph = (tSec * 0.45) % 1;
+                            const bAlpha = (1 - ph) * (0.28 + 0.42 * ins) * laniakeaAlpha;
+                            const bRad = rInner + ((rOuter + 14 * k) - rInner) * ph;
+                            ctx.strokeStyle = `rgba(185,236,255,${bAlpha.toFixed(3)})`;
+                            ctx.lineWidth = 1.0;
+                            ctx.beginPath(); ctx.arc(lx, ly, bRad, 0, TAU); ctx.stroke();
+                        }
 
                         // Smooth expanding lock pulse as insideness climbs during pre-warp centering
                         if (ins > 0.02 && !reduced) {
@@ -2653,25 +2689,33 @@ const initNavSim = (c) => {
                         ctx.restore();
 
                         // Always-visible "Local Group" label paired with the reticle
-                        const lgTx = lx + rOuter + 8 * k, lgTy = ly - 3 * k;
+                        const lgTy = ly - 3 * k;
                         const lgFont = `500 ${fs * 0.98}px ${fam}`;
                         ctx.save();
                         ctx.shadowColor = "rgba(0,0,0,0.92)"; ctx.shadowBlur = W < 760 ? 0 : 5;
                         ctx.font = lgFont;
-                        const lgW = Math.max(ctx.measureText("Local Group").width, 66 * k);
-                        rects.push({ x: lgTx - 4, y: lgTy - fs * 0.7, w: lgW + 8, h: fs * 2.1 });
-                        ctx.globalAlpha = Math.min(1, (0.86 + 0.14 * ins) * laniakeaAlpha);
+                        const lgW = Math.max(ctx.measureText("Local Group").width, 74 * k);
+                        const lgTx = Math.max(24, Math.min(W - lgW - 24, lx + rOuter + 8 * k));
+                        rects.push({ x: lgTx - 4, y: lgTy - fs * 0.7, w: lgW + 8, h: fs * 2.15 });
+                        ctx.globalAlpha = Math.min(1, (0.90 + 0.10 * ins) * laniakeaAlpha);
                         ctx.textAlign = "left";
                         ctx.fillStyle = "rgba(224,242,255,0.96)";
                         ctx.fillText("Local Group", lgTx, lgTy);
-                        ctx.font = `500 ${Math.max(7.5, 8 * k)}px ${mono}`;
-                        ctx.fillStyle = `rgba(155,212,255,${(0.62 + 0.32 * ins).toFixed(3)})`;
-                        ctx.fillText(ins > 0.12 ? "LOCKED · MILKY WAY" : "YOU ARE HERE", lgTx, lgTy + fs * 0.92);
+                        ctx.font = `600 8.5px ${mono}`;
+                        ctx.fillStyle = "rgba(165, 224, 255, 0.85)";
+                        ctx.fillText(ins > 0.12 ? "LOCKED · MILKY WAY" : "YOU ARE HERE", lgTx, lgTy + fs * 0.94);
                         ctx.restore();
                     }
                 }
 
                 const MAJOR = new Set(["Virgo Cluster", "Centaurus Cluster", "Hydra Cluster", "Fornax Cluster", "Pavo Cluster", "Pegasus Cluster", "Antlia Cluster", "Cancer Cluster"]);
+                const SUPER_ANCHORS = {
+                    "VIRGO|SUPERCLUSTER": "Virgo Cluster",
+                    "CENTAURUS|SUPERCLUSTER": "Centaurus Cluster",
+                    "HYDRA|SUPERCLUSTER": "Hydra Cluster",
+                    "PAVO-INDUS|SUPERCLUSTER": "Pavo Cluster",
+                    "SOUTHERN|SUPERCLUSTER": "Fornax Cluster"
+                };
                 const NODES = ["Virgo Cluster", "Centaurus Cluster", "Hydra Cluster"], byName = {}; M.labels.forEach((l) => { byName[l[1]] = l; });
                 const rank = (l) => l[0] === "super" ? 0 : l[0] === "grp" ? (MAJOR.has(l[1]) ? 1 : 2) : l[0] === "void" ? 3 : 9;
                 const order = M.labels.map((l, i) => i).sort((a, b) => rank(M.labels[a]) - rank(M.labels[b]));
@@ -2681,7 +2725,7 @@ const initNavSim = (c) => {
                 for (const idx of order) {
                     const l = M.labels[idx], kind = l[0], name = l[1], suf = l[2], u0 = l[3], v = l[4], u1 = l[5];
                     if (kind === "lg") continue;
-                    let targetA = 0, x = 0, y = 0, f = fs, parts = null;
+                    let targetA = 0, x = 0, y = 0, f = fs, parts = null, labelW = 0, labelH = 0;
                     const p = M.projectUV(kind === "grp" ? u0 : (u0 + u1) / 2, v, 0.02);
                     if (p) {
                         x = p.x - ox; y = p.y - oy;
@@ -2695,13 +2739,26 @@ const initNavSim = (c) => {
                             if (vis >= 0.03) {
                                 const depth = clamp01((p.z + 0.32) / 0.64);
                                 f = fs * (0.94 + 0.12 * depth) * (kind === "grp" && !MAJOR.has(name) ? 0.94 : 1);
-                                let a = (0.28 + 0.72 * M.vig((u0 + u1) / 2, v)) * (0.62 + 0.38 * depth) * vis * laniakeaAlpha;
+                                const rawContrast = (0.28 + 0.72 * M.vig((u0 + u1) / 2, v)) * (0.62 + 0.38 * depth);
+                                const baseContrast = kind === "grp" ? Math.max(0.78, rawContrast) : kind === "void" ? Math.max(0.68, rawContrast) : rawContrast;
+                                let a = baseContrast * vis * laniakeaAlpha;
                                 if (dwS > 0.001) a *= kind === "void" ? 1 - 0.8 * dwS : isNode ? 1 + 0.25 * dwS : 1 - 0.65 * dwS;
                                 let w;
                                 if (kind === "super") { parts = name.split("|"); ctx.font = `400 ${f * 1.05}px ${fam}`; w = Math.max(...parts.map((t) => ctx.measureText(t).width)); }
                                 else if (kind === "void") { ctx.font = `italic 300 ${f * 1.02}px ${fam}`; w = ctx.measureText(name).width; }
-                                else { ctx.font = `400 ${f}px ${fam}`; w = ctx.measureText(name).width + (suf ? ctx.measureText(" " + suf + "MLY").width * 0.62 : 0); }
-                                const hh = parts ? parts.length * f * 1.2 : f * 1.3, r = { x: kind === "grp" ? x : x - w / 2, y: y - hh / 2, w, h: hh };
+                                else {
+                                    ctx.font = `400 ${f}px ${fam}`;
+                                    w = ctx.measureText(name).width;
+                                    if (suf) { ctx.font = `400 ${f * 0.62}px ${fam}`; w += ctx.measureText(" " + suf + "MLY").width; }
+                                }
+                                const hh = parts ? parts.length * f * 1.2 : f * 1.3;
+                                labelW = w; labelH = hh;
+                                const padX = (kind === "grp" || kind === "void") ? 4 : 0;
+                                const padY = (kind === "grp" || kind === "void") ? 2 : 0;
+                                const minX = 24 + padX + (kind === "grp" ? 0 : w * 0.5);
+                                const maxX = Math.max(minX, W - 24 - padX - (kind === "grp" ? w : w * 0.5));
+                                x = Math.max(minX, Math.min(maxX, x));
+                                const r = { x: (kind === "grp" ? x : x - w / 2) - padX, y: y - hh / 2 - padY, w: w + padX * 2, h: hh + padY * 2 };
                                 let near = 1; for (const tr of trs) near = Math.min(near, sstep(0, 46, rectDist(r, tr)));
                                 // Dim galaxy-name labels when a callout leader line crosses over them
                                 for (const seg of leaderSegs) {
@@ -2721,9 +2778,85 @@ const initNavSim = (c) => {
                     labelAlphas.set(idx, labelAlpha);
                     if (labelAlpha < 0.02 || !p) continue;
                     ctx.globalAlpha = Math.min(1, labelAlpha);
-                    if (kind === "super") { const lines = Array.isArray(parts) ? parts : name.split("|"); ctx.textAlign = "center"; ctx.fillStyle = "rgba(255,255,255,0.94)"; ctx.font = `400 ${f * 1.05}px ${fam}`; lines.forEach((t, i) => ctx.fillText(t, x, y + (i - (lines.length - 1) / 2) * f * 1.2)); }
-                    else if (kind === "void") { ctx.textAlign = "center"; ctx.fillStyle = "rgba(190,205,235,0.55)"; ctx.font = `italic 300 ${f * 1.02}px ${fam}`; ctx.fillText(name, x, y); }
-                    else { ctx.textAlign = "left"; ctx.font = `400 ${f}px ${fam}`; ctx.fillStyle = "rgba(255,255,255,0.88)"; ctx.fillText(name, x, y); if (suf) { const tw = ctx.measureText(name).width; ctx.font = `400 ${f * 0.62}px ${fam}`; ctx.fillStyle = "rgba(168,118,255,0.95)"; ctx.fillText(" " + suf + "MLY", x + tw, y + f * 0.08); } }
+                    if (kind === "super") {
+                        const lines = Array.isArray(parts) ? parts : name.split("|");
+                        ctx.font = `400 ${f * 1.05}px ${fam}`;
+                        const sw = labelW || Math.max(...lines.map((t) => ctx.measureText(t).width));
+                        const sh = labelH || lines.length * f * 1.2;
+                        const anchorName = SUPER_ANCHORS[name];
+                        const anchorL = anchorName && byName[anchorName];
+                        const ap = anchorL ? M.projectUV(anchorL[3], anchorL[4], 0.02) : null;
+                        if (ap) {
+                            const ax = ap.x - ox, ay = ap.y - oy;
+                            const dx = ax - x, dy = ay - y, dist = Math.hypot(dx, dy);
+                            ctx.save();
+                            ctx.shadowBlur = 0;
+                            if (dist > 14) {
+                                const hw = sw * 0.5 + 5, hh = sh * 0.5 + 3;
+                                const tExit = Math.min(Math.abs(dx) > 1e-3 ? hw / Math.abs(dx) : 1e9, Math.abs(dy) > 1e-3 ? hh / Math.abs(dy) : 1e9);
+                                const frac = Math.min(0.85, tExit);
+                                const sx = x + dx * frac, sy = y + dy * frac;
+                                if (Math.hypot(ax - sx, ay - sy) > 4) {
+                                    ctx.strokeStyle = "rgba(205, 228, 255, 0.34)";
+                                    ctx.lineWidth = 1;
+                                    ctx.beginPath();
+                                    ctx.moveTo(sx, sy);
+                                    ctx.lineTo(ax, ay);
+                                    ctx.stroke();
+                                }
+                            }
+                            ctx.fillStyle = "rgba(205, 228, 255, 0.85)";
+                            ctx.beginPath();
+                            ctx.arc(ax, ay, 2.5, 0, TAU);
+                            ctx.fill();
+                            ctx.restore();
+                        }
+                        ctx.textAlign = "center";
+                        ctx.fillStyle = "rgba(255,255,255,0.94)";
+                        lines.forEach((t, i) => ctx.fillText(t, x, y + (i - (lines.length - 1) / 2) * f * 1.2));
+                    } else if (kind === "void") {
+                        ctx.font = `italic 300 ${f * 1.02}px ${fam}`;
+                        const vw = labelW || ctx.measureText(name).width;
+                        const vh = labelH || f * 1.3;
+                        ctx.save();
+                        ctx.shadowBlur = 0;
+                        ctx.fillStyle = "rgba(6, 10, 20, 0.66)";
+                        roundRect(ctx, x - vw / 2 - 4, y - vh / 2 - 2, vw + 8, vh + 4, 4);
+                        ctx.fill();
+                        ctx.restore();
+                        ctx.save();
+                        ctx.shadowColor = "rgba(0,0,0,0.9)";
+                        ctx.shadowBlur = W < 760 ? 2 : 4;
+                        ctx.textAlign = "center";
+                        ctx.fillStyle = "rgba(198,218,248,0.80)";
+                        ctx.fillText(name, x, y);
+                        ctx.restore();
+                    } else {
+                        ctx.font = `400 ${f}px ${fam}`;
+                        const tw = ctx.measureText(name).width;
+                        let totalW = tw;
+                        if (suf) { ctx.font = `400 ${f * 0.62}px ${fam}`; totalW += ctx.measureText(" " + suf + "MLY").width; }
+                        const gh = labelH || f * 1.3;
+                        ctx.save();
+                        ctx.shadowBlur = 0;
+                        ctx.fillStyle = "rgba(6, 10, 20, 0.66)";
+                        roundRect(ctx, x - 4, y - gh / 2 - 2, totalW + 8, gh + 4, 4);
+                        ctx.fill();
+                        ctx.restore();
+                        ctx.save();
+                        ctx.shadowColor = "rgba(0,0,0,0.9)";
+                        ctx.shadowBlur = W < 760 ? 2 : 4;
+                        ctx.textAlign = "left";
+                        ctx.font = `400 ${f}px ${fam}`;
+                        ctx.fillStyle = "rgba(235,244,255,0.94)";
+                        ctx.fillText(name, x, y);
+                        if (suf) {
+                            ctx.font = `400 ${f * 0.62}px ${fam}`;
+                            ctx.fillStyle = "rgba(176,132,255,0.96)";
+                            ctx.fillText(" " + suf + "MLY", x + tw, y + f * 0.08);
+                        }
+                        ctx.restore();
+                    }
                 }
                 ctx.restore(); ctx.globalAlpha = 1;
 
@@ -2771,7 +2904,7 @@ const initNavSim = (c) => {
                     ctx.fillStyle = `rgba(190,215,255,${(Math.min(0.95, 0.38 + 0.45 * ramp) * releaseFade).toFixed(3)})`;
                     ctx.font = `500 8px ${mono}`;
                     ctx.textAlign = "center";
-                    ctx.fillText("LENS · θ_E", lx, ly - r - 6);
+                    ctx.fillText("LENS · θ_E", Math.max(36, Math.min(W - 36, lx)), ly - r - 6);
                 }
                 ctx.restore();
             }
@@ -2793,13 +2926,13 @@ const initNavSim = (c) => {
             readout: `δ = −0.87 · |v_p| = 264 km/s`
         },
         "hub:domain-math": {
-            chip1: `<i>z</i><sub>1</sub><sup><i>n</i></sup> + <i>z</i><sub>2</sub><sup><i>n</i></sup> = 1`,
-            chip1Title: "Fermat curve branch locus & complex phase flow",
+            chip1: `<i>ζ</i>(<i>s</i>) = Σ <i>n</i><sup>−<i>s</i></sup>`,
+            chip1Title: "Riemann zeta analytic continuation & phase isolines",
             op: ` ,   `,
-            chip2: `<i>Ω</i> ∧ <i>Ω̄</i>`,
-            chip2Title: "Holomorphic volume form & Kähler metric",
-            tail: ` = (−1)<sup><i>n</i>(<i>n</i>−1)/2</sup> (<i>i</i>/2)<sup><i>n</i></sup> <i>κ</i> d<i>V</i>`,
-            readout: `n = 5 Quintic CY₃ · 25 branch patches · Ricci-flat Kähler`
+            chip2: `Re(<i>s</i>) = ½`,
+            chip2Title: "Critical line & non-trivial zero wells",
+            tail: ``,
+            readout: `Re(s) = ½ · Critical Strip & Non-Trivial Zeros`
         },
         "hub:domain-physics": {
             chip1: `d<i>s</i><sup>2</sup> = −(1 − 2<i>Mr</i>/<i>Σ</i>)d<i>t</i><sup>2</sup>`,
@@ -2880,19 +3013,36 @@ const initNavSim = (c) => {
             const isLaniakeaHud = simKey === "hub:intro" || sec.id === "intro";
             hud.className = isLaniakeaHud ? "kw-eq-hud kw-eq-hud--laniakea" : "kw-eq-hud";
             hud.dataset.sim = simKey;
+            const legendHtml = isLaniakeaHud
+                ? `<div class="kw-eq-legend"><span><i class="kw-leg-dot kw-leg-amber"></i>Infall / Overdensity</span><span><i class="kw-leg-dot kw-leg-blue"></i>Receding / Voids</span></div>`
+                : simKey === "hub:domain-math"
+                    ? `<div class="kw-eq-legend"><span><i class="kw-leg-dot kw-leg-cyan"></i>Cyan: Re(s) &lt; ½</span><span class="kw-leg-sep" aria-hidden="true">·</span><span><i class="kw-leg-dot kw-leg-gold"></i>Gold: Re(s) &gt; ½</span></div>`
+                    : "";
             hud.innerHTML =
+                `<button type="button" class="kw-eq-collapse" aria-expanded="true" title="Toggle formula">−</button>` +
                 `<div class="kw-eq-row">` +
                     `<span class="kw-eq-chip kw-eq-chip--cyan" data-mode="2" data-sim="${simKey}" role="button" tabindex="0" title="${spec.chip1Title || ""}" aria-label="${spec.chip1Title || "Velocity mode"}">${spec.chip1}</span>` +
                     `<span class="kw-eq-op">${spec.op}</span>` +
                     `<span class="kw-eq-chip kw-eq-chip--amber" data-mode="1" data-sim="${simKey}" role="button" tabindex="0" title="${spec.chip2Title || ""}" aria-label="${spec.chip2Title || "Density mode"}">${spec.chip2}</span>` +
                     (spec.tail ? `<span class="kw-eq-tail">${spec.tail}</span>` : "") +
                 `</div>` +
-                `<div class="kw-eq-readout">${spec.readout}</div>`;
+                `<div class="kw-eq-readout">${spec.readout}</div>` +
+                legendHtml;
 
             if (isLaniakeaHud) {
                 sec.appendChild(hud);
             } else {
                 anchor.insertAdjacentElement("afterend", hud);
+            }
+
+            const collapseBtn = hud.querySelector(".kw-eq-collapse");
+            if (collapseBtn) {
+                collapseBtn.addEventListener("click", (e) => {
+                    e.stopPropagation();
+                    const collapsed = hud.classList.toggle("is-collapsed");
+                    collapseBtn.setAttribute("aria-expanded", String(!collapsed));
+                    collapseBtn.textContent = collapsed ? "Formula +" : "−";
+                });
             }
 
             hud.querySelectorAll(".kw-eq-chip").forEach((chip) => {
@@ -3711,134 +3861,6 @@ const initNavSim = (c) => {
                 activeMag = null;
             }
         }, { passive: true });
-
-        // Phase 5 custom reticle cursor (#kw-cursor) with smooth rAF follow
-        if (!$("#kw-cursor")) {
-            const curEl = document.createElement("div");
-            curEl.id = "kw-cursor";
-            curEl.setAttribute("aria-hidden", "true");
-            curEl.style.opacity = "0";
-            document.body.appendChild(curEl);
-
-            const ACTIVE_SEL = 'a, button, .pill, .snap-cta-btn, .snap-dot, .card, .kw-eq-chip, input[type="range"]';
-            let tx = -100, ty = -100, cx = -100, cy = -100, curRaf = 0, seen = false;
-
-            const stepCursor = () => {
-                curRaf = 0;
-                cx += (tx - cx) * 0.24;
-                cy += (ty - cy) * 0.24;
-                curEl.style.left = cx.toFixed(1) + "px";
-                curEl.style.top = cy.toFixed(1) + "px";
-                if (Math.abs(tx - cx) > 0.15 || Math.abs(ty - cy) > 0.15) {
-                    curRaf = requestAnimationFrame(stepCursor);
-                } else {
-                    cx = tx; cy = ty;
-                    curEl.style.left = cx.toFixed(1) + "px";
-                    curEl.style.top = cy.toFixed(1) + "px";
-                }
-            };
-
-            document.addEventListener("pointermove", (e) => {
-                if (e.pointerType === "touch") return;
-                tx = e.clientX; ty = e.clientY;
-                if (!seen) {
-                    seen = true;
-                    cx = tx; cy = ty;
-                    curEl.style.opacity = "1";
-                }
-                const hit = e.target && e.target.closest && e.target.closest(ACTIVE_SEL);
-                curEl.classList.toggle("is-active", Boolean(hit));
-                if (!curRaf) curRaf = requestAnimationFrame(stepCursor);
-            }, { passive: true });
-
-            document.addEventListener("mouseleave", () => {
-                curEl.style.opacity = "0";
-                curEl.classList.remove("is-active");
-            }, { passive: true });
-        }
-
-        // Soft glowing nebula cursor trail (#kw-cursor-trail)
-        if (!$("#kw-cursor-trail")) {
-            const trailCanvas = document.createElement("canvas");
-            trailCanvas.id = "kw-cursor-trail";
-            trailCanvas.setAttribute("aria-hidden", "true");
-            document.body.appendChild(trailCanvas);
-            const tctx = trailCanvas.getContext("2d", { alpha: true });
-
-            if (tctx) {
-                const TRAIL_MS = 620;
-                const pts = [];
-                let trailRaf = 0, lastX = NaN, lastY = NaN, accentRgb = "168, 120, 255";
-
-                const syncTrailSize = () => {
-                    const w = window.innerWidth, h = window.innerHeight;
-                    if (trailCanvas.width !== w || trailCanvas.height !== h) {
-                        trailCanvas.width = w;
-                        trailCanvas.height = h;
-                    }
-                };
-                const readAccent = () => {
-                    const v = getComputedStyle(document.documentElement).getPropertyValue("--a").trim();
-                    if (v) accentRgb = v;
-                };
-                syncTrailSize();
-                readAccent();
-                window.addEventListener("resize", syncTrailSize, { passive: true });
-
-                const drawTrail = (now) => {
-                    trailRaf = 0;
-                    tctx.clearRect(0, 0, trailCanvas.width, trailCanvas.height);
-                    while (pts.length && now - pts[0].t > TRAIL_MS) pts.shift();
-                    if (!pts.length) return;
-
-                    tctx.save();
-                    tctx.globalCompositeOperation = "lighter";
-                    for (let i = 0; i < pts.length; i++) {
-                        const p = pts[i];
-                        const k = 1 - (now - p.t) / TRAIL_MS;
-                        if (k <= 0) continue;
-                        const r = 24 + (1 - k) * 14;
-                        const a = k * k * 0.14;
-                        const g = tctx.createRadialGradient(p.x, p.y, 0, p.x, p.y, r);
-                        g.addColorStop(0, `rgba(${accentRgb}, ${a.toFixed(3)})`);
-                        g.addColorStop(0.45, `rgba(${accentRgb}, ${(a * 0.45).toFixed(3)})`);
-                        g.addColorStop(1, `rgba(${accentRgb}, 0)`);
-                        tctx.fillStyle = g;
-                        tctx.beginPath();
-                        tctx.arc(p.x, p.y, r, 0, Math.PI * 2);
-                        tctx.fill();
-                    }
-                    tctx.restore();
-                    trailRaf = requestAnimationFrame(drawTrail);
-                };
-
-                document.addEventListener("pointermove", (e) => {
-                    if (e.pointerType === "touch") return;
-                    const now = performance.now();
-                    const x = e.clientX, y = e.clientY;
-                    readAccent();
-                    if (Number.isFinite(lastX)) {
-                        const dx = x - lastX, dy = y - lastY;
-                        const dist = Math.hypot(dx, dy);
-                        if (dist < 4) return;
-                        const steps = Math.min(12, Math.max(1, Math.floor(dist / 8)));
-                        for (let s = 1; s <= steps; s++) {
-                            const f = s / steps;
-                            pts.push({ x: lastX + dx * f, y: lastY + dy * f, t: now });
-                        }
-                    } else {
-                        pts.push({ x, y, t: now });
-                    }
-                    lastX = x; lastY = y;
-                    if (pts.length > 90) pts.splice(0, pts.length - 90);
-                    if (!trailRaf) trailRaf = requestAnimationFrame(drawTrail);
-                }, { passive: true });
-
-                document.addEventListener("mouseleave", () => {
-                    lastX = NaN; lastY = NaN;
-                }, { passive: true });
-            }
-        }
     }
 
     if (!REDUCED) {

@@ -127,6 +127,7 @@
     this.group.visible = false;
 
     this.attitudeGroup = new THREE.Group();
+    this.attitudeGroup.scale.setScalar(1.35);
     this.group.add(this.attitudeGroup);
 
     this._geometries = [];
@@ -191,6 +192,41 @@
     return mat;
   };
 
+  SpacecraftController.prototype._applyFresnelRim = function (mat) {
+    if (!mat || mat._kwFresnelApplied) return;
+    if (!mat.isMeshStandardMaterial && !mat.isMeshPhysicalMaterial && !mat.isMeshPhongMaterial && !mat.isMeshLambertMaterial) {
+      return;
+    }
+    mat._kwFresnelApplied = true;
+    if (mat.emissive && mat.emissive.r === 0 && mat.emissive.g === 0 && mat.emissive.b === 0) {
+      mat.emissive.setHex(0x16243a);
+      mat.emissiveIntensity = 0.35;
+    }
+    var prevCompile = mat.onBeforeCompile;
+    mat.onBeforeCompile = function (shader, renderer) {
+      if (typeof prevCompile === 'function') prevCompile.call(mat, shader, renderer);
+      if (shader.fragmentShader.indexOf('#include <dithering_fragment>') !== -1) {
+        shader.fragmentShader = shader.fragmentShader.replace(
+          '#include <dithering_fragment>',
+          [
+            '{',
+            '  vec3 _kwN = normalize(vNormal);',
+            '  vec3 _kwV = normalize(vViewPosition);',
+            '  float _kwRim = pow(1.0 - abs(dot(_kwN, _kwV)), 2.5);',
+            '  float _kwEdge = smoothstep(0.66, 0.96, _kwRim);',
+            '  gl_FragColor.rgb += vec3(0.88, 0.95, 1.0) * (_kwRim * 0.68) + vec3(0.32, 0.80, 1.0) * (_kwEdge * 0.30);',
+            '}',
+            '#include <dithering_fragment>'
+          ].join('\n')
+        );
+      }
+    };
+    mat.customProgramCacheKey = function () {
+      return 'kw-spacecraft-fresnel-v1';
+    };
+    mat.needsUpdate = true;
+  };
+
   SpacecraftController.prototype._buildThrusters = function () {
     var THREE = global.THREE;
     var root = this.attitudeGroup;
@@ -200,6 +236,7 @@
       metalness: 0.88,
       roughness: 0.28
     }));
+    this._applyFresnelRim(nozzleCowlMat);
 
     // Twin recessed ion thruster nozzles + additive plumes
     var cowlGeo = this._trackGeo(new THREE.CylinderGeometry(0.115, 0.135, 0.22, 16, 1, true));
@@ -272,8 +309,12 @@
             if (obj.material) {
               var mats = Array.isArray(obj.material) ? obj.material : [obj.material];
               for (var m = 0; m < mats.length; m++) {
-                if (intoList) self._trackMat(mats[m]);
-                else mats[m].dispose();
+                if (intoList) {
+                  self._applyFresnelRim(mats[m]);
+                  self._trackMat(mats[m]);
+                } else {
+                  mats[m].dispose();
+                }
               }
             }
           });

@@ -377,6 +377,7 @@
         this._ingressZ = 0;
         this._ingressScale = 1;
         this._ingressOpacity = 1;
+        this._shipScreenPos = { x: 0, y: 0, active: false };
 
         this._state = {
             time: 0,
@@ -387,7 +388,8 @@
             ingressZ: 0,
             ingressScale: 1,
             ingressOpacity: 1,
-            reducedMotion: false
+            reducedMotion: false,
+            shipScreenPos: this._shipScreenPos
         };
 
         this._listeners = [];
@@ -404,8 +406,8 @@
 
     StageManager.prototype._resolveCtor = function (simKey) {
         var ctor = this._registry.get(simKey);
-        if (!ctor && simKey === "hub:domain-math" && typeof root.CliffordPolytopeStage === "function") {
-            ctor = root.CliffordPolytopeStage;
+        if (!ctor && simKey === "hub:domain-math" && typeof root.RiemannZetaStage === "function") {
+            ctor = root.RiemannZetaStage;
             this._registry.set(simKey, ctor);
         }
         return ctor || null;
@@ -547,7 +549,8 @@
             minFilter: THREE.LinearFilter,
             magFilter: THREE.LinearFilter,
             depthBuffer: true,
-            stencilBuffer: false
+            stencilBuffer: false,
+            samples: (caps && caps.isWebGL2) ? 4 : 0
         };
         var bloomOpts = {
             type: THREE.HalfFloatType,
@@ -715,6 +718,12 @@
         this._ingressOpacity = (typeof opacity === "number" && Number.isFinite(opacity)) ? clamp(opacity, 0, 1) : 1.0;
     };
 
+    StageManager.prototype.setShipScreenPos = function (x, y, active) {
+        this._shipScreenPos.x = (typeof x === "number" && Number.isFinite(x)) ? x : 0;
+        this._shipScreenPos.y = (typeof y === "number" && Number.isFinite(y)) ? y : 0;
+        this._shipScreenPos.active = Boolean(active);
+    };
+
     StageManager.prototype.resize = function () {
         if (this._disposed || !this.renderer || !this.camera || typeof window === "undefined") return;
         var w = Math.max(1, window.innerWidth);
@@ -801,6 +810,7 @@
         st.ingressScale = this._ingressScale;
         st.ingressOpacity = this._ingressOpacity;
         st.reducedMotion = reduced;
+        st.shipScreenPos = this._shipScreenPos;
 
         if (typeof stage.update === "function") {
             stage.update(dt, st);

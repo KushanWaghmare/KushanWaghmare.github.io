@@ -230,7 +230,12 @@ void main() {
     float haloInv = 1.0 - r2;
     float halo = haloInv * haloInv * haloInv * 0.30;
     float taperFade = mix(1.0, 0.16, tailT * tailT);
-    float profile = (core * 0.90 + halo) * taperFade;
+    float boxEdge = smoothstep(0.50, 0.43, max(abs(p.x), abs(p.y)));
+    float profile = (core * 0.90 + halo) * taperFade * boxEdge;
+    if (vHalfSeg < 0.02) {
+        float circ = smoothstep(0.50, 0.36, length(p));
+        profile *= circ;
+    }
 
     float alpha = clamp(profile * vAlpha, 0.0, 1.0);
 
@@ -1731,6 +1736,11 @@ float fbm3(vec2 p) {
     return v + 0.16 * noise2(p);
 }
 
+// Interleaved Gradient Noise for triangular blue-noise dithering
+float ign(vec2 p) {
+    return fract(52.9829189 * fract(dot(p, vec2(0.06711056, 0.00583715))));
+}
+
 void main() {
     if (uOpacity <= 0.002 || uIsLight > 0.5) discard;
 
@@ -1752,12 +1762,20 @@ void main() {
     filament = filament * filament;
 
     vec2 uvWarped = clamp(vUV + (vec2(nBroad, nFine) - 0.5) * 0.010, vec2(0.01), vec2(0.99, 0.91));
-    float dSqrt = texture(uDensityTex, uvWarped).r;
-    float dLin = dSqrt * dSqrt;
+    vec2 texel = vec2(1.0 / 216.0, 1.0 / 165.0) * 1.4;
+    float dSqrt = (
+        texture(uDensityTex, uvWarped).r * 0.36 +
+        texture(uDensityTex, clamp(uvWarped + vec2(texel.x, 0.0), vec2(0.005), vec2(0.995, 0.92))).r * 0.16 +
+        texture(uDensityTex, clamp(uvWarped - vec2(texel.x, 0.0), vec2(0.005), vec2(0.995, 0.92))).r * 0.16 +
+        texture(uDensityTex, clamp(uvWarped + vec2(0.0, texel.y), vec2(0.005), vec2(0.995, 0.92))).r * 0.16 +
+        texture(uDensityTex, clamp(uvWarped - vec2(0.0, texel.y), vec2(0.005), vec2(0.995, 0.92))).r * 0.16
+    );
+    float dClean = smoothstep(0.08, 0.88, dSqrt);
+    float dLin = dClean * dClean;
 
     // Two-layer volumetric density: broad diffuse halo + crisp web filaments
-    float gasBroad = pow(max(0.0, dSqrt), 0.85) * (0.45 + 0.55 * nBroad);
-    float gasWeb = (0.45 * dSqrt + 0.55 * dLin) * (0.45 + 0.85 * filament);
+    float gasBroad = pow(max(0.0, dClean), 0.85) * (0.45 + 0.55 * nBroad);
+    float gasWeb = (0.45 * dClean + 0.55 * dLin) * (0.45 + 0.85 * filament);
     float gas = (0.48 * gasBroad + 0.52 * gasWeb) * mask;
     if (gas <= 0.002) discard;
 
@@ -1786,6 +1804,8 @@ void main() {
 
     // Strictly sub-bloom so volumetric continuum never triggers bloom or washes out typography
     rgb = min(rgb, vec3(max(0.05, uBloomThreshold) * 0.52));
+    float triDither = (ign(gl_FragCoord.xy) - ign(gl_FragCoord.xy + vec2(17.0, 31.0))) * (1.2 / 255.0);
+    rgb = max(vec3(0.0), rgb + triDither);
     fragColor = vec4(rgb, clamp(gas * lumScale, 0.0, 0.55));
 }
 `;
