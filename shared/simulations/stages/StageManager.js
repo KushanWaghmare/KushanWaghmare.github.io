@@ -61,6 +61,13 @@
         "uniform sampler2D uBloom;",
         "uniform float uBloomStrength;",
         "uniform float uOpacity;",
+        "uniform vec2 uRes;",
+        "uniform float uTime;",
+        "uniform float uGrain;",
+        "uniform float uVignette;",
+        "uniform float uCaStrength;",
+        "uniform float uLensActive;",
+        "uniform vec2 uPointerUV;",
         "varying vec2 vUv;",
         "vec3 acesFilmic(vec3 x) {",
         "    const float a = 2.51;",
@@ -70,10 +77,54 @@
         "    const float e = 0.14;",
         "    return clamp((x * (a * x + b)) / (x * (c * x + d) + e), 0.0, 1.0);",
         "}",
+        "float hash12(vec2 p) {",
+        "    vec3 p3 = fract(vec3(p.xyx) * 0.1031);",
+        "    p3 += dot(p3, p3.yzx + 33.33);",
+        "    return fract((p3.x + p3.y) * p3.z);",
+        "}",
         "void main() {",
-        "    vec3 hdr = texture2D(uScene, vUv).rgb + texture2D(uBloom, vUv).rgb * uBloomStrength;",
+        "    vec2 uv = vUv;",
+        "    float lensRim = 0.0;",
+        "    vec2 lensDisp = vec2(0.0);",
+        "    if (uLensActive > 0.001) {",
+        "        float aspect = uRes.x / max(1.0, uRes.y);",
+        "        vec2 delta = uv - uPointerUV;",
+        "        vec2 deltaAspect = vec2(delta.x * aspect, delta.y);",
+        "        float dist = length(deltaAspect);",
+        "        float px = 1.0 / max(1.0, uRes.y);",
+        "        float lensRadius = 0.13 * mix(0.65, 1.0, uLensActive);",
+        "        float lensMask = smoothstep(lensRadius, lensRadius - px * 3.0, dist) * uLensActive;",
+        "        float rNorm = clamp(dist / max(1e-4, lensRadius), 0.0, 1.0);",
+        "        float mag = mix(1.0, 1.0 / 2.2, lensMask * (1.0 - 0.14 * rNorm * rNorm));",
+        "        uv = clamp(uPointerUV + delta * mag, 0.001, 0.999);",
+        "        float rimDist = abs(dist - lensRadius);",
+        "        lensRim = (1.0 - smoothstep(0.0, px * 1.4, rimDist)) * uLensActive;",
+        "        lensDisp = (dist > 1e-4 ? (deltaAspect / dist) : vec2(0.0)) * (lensRim * 0.0016);",
+        "    }",
+        "    vec2 dCenter = uv - 0.5;",
+        "    float edgeR2 = dot(dCenter, dCenter);",
+        "    vec3 sceneRgb;",
+        "    if ((uCaStrength > 0.00005 && edgeR2 > 0.04) || lensRim > 0.001) {",
+        "        vec2 caVec = dCenter * (uCaStrength * edgeR2 * 2.2) + lensDisp;",
+        "        sceneRgb.r = texture2D(uScene, clamp(uv + caVec, 0.001, 0.999)).r;",
+        "        sceneRgb.g = texture2D(uScene, uv).g;",
+        "        sceneRgb.b = texture2D(uScene, clamp(uv - caVec, 0.001, 0.999)).b;",
+        "    } else {",
+        "        sceneRgb = texture2D(uScene, uv).rgb;",
+        "    }",
+        "    vec3 bloomRgb = texture2D(uBloom, uv).rgb;",
+        "    vec3 hdr = sceneRgb * 1.05 + bloomRgb * uBloomStrength;",
         "    vec3 mapped = acesFilmic(hdr);",
         "    vec3 srgb = pow(mapped, vec3(1.0 / 2.2));",
+        "    float vig = 1.0 - uVignette * smoothstep(0.18, 0.92, edgeR2 * 1.85);",
+        "    srgb *= vig;",
+        "    float nonBlackMask = smoothstep(0.0, 0.02, max(srgb.r, max(srgb.g, srgb.b)));",
+        "    vec2 grainSeed = gl_FragCoord.xy + fract(uTime * 17.31) * 413.0;",
+        "    float tpdf = (hash12(grainSeed) + hash12(grainSeed + vec2(37.17, 19.83))) - 1.0;",
+        "    srgb = clamp(srgb + tpdf * (uGrain * 0.5) * nonBlackMask, 0.0, 1.0);",
+        "    if (lensRim > 0.001) {",
+        "        srgb = mix(srgb, vec3(0.886, 0.910, 0.941), lensRim * 0.45);",
+        "    }",
         "    gl_FragColor = vec4(srgb * uOpacity, 1.0);",
         "}"
     ].join("\n");
@@ -374,6 +425,11 @@
         this._targetPtrY = 0;
         this._ptrX = 0;
         this._ptrY = 0;
+        this._lensDown = false;
+        this._lensDownTime = 0;
+        this._suppressNextClick = false;
+        this._lensActive = 0;
+        this._pointerUV = { x: 0.5, y: 0.5 };
         this._ingressZ = 0;
         this._ingressScale = 1;
         this._ingressOpacity = 1;
@@ -440,12 +496,46 @@
         this._eventsBound = true;
         var self = this;
 
+        var updateUV = function (e) {
+            var w = Math.max(1, window.innerWidth);
+            var h = Math.max(1, window.innerHeight);
+            self._pointerUV.x = clamp(e.clientX / w, 0.0, 1.0);
+            self._pointerUV.y = clamp(1.0 - (e.clientY / h), 0.0, 1.0);
+        };
+
+        this._listen(window, "pointerdown", function (e) {
+            if (!self._activeStage || self._disposed) return;
+            if (e.button !== undefined && e.button !== 0) return;
+            var target = e.target;
+            if (target && target.closest && target.closest("a, button, input, select, textarea, [role='button'], .kw-eq-hud, .nav, .snap-pager, .card, .pill, .stage-debug-hud")) {
+                return;
+            }
+            self._lensDown = true;
+            self._lensDownTime = performance.now();
+            self._suppressNextClick = false;
+            updateUV(e);
+        }, { passive: true });
+
         this._listen(window, "pointermove", function (e) {
             var w = Math.max(1, window.innerWidth);
             var h = Math.max(1, window.innerHeight);
             self._targetPtrX = clamp((e.clientX / w) * 2.0 - 1.0, -1.0, 1.0);
             self._targetPtrY = clamp((e.clientY / h) * 2.0 - 1.0, -1.0, 1.0);
+            updateUV(e);
         }, { passive: true });
+
+        this._listen(window, "pointerup", function () {
+            if (self._lensDown && (performance.now() - self._lensDownTime >= 200)) {
+                self._suppressNextClick = true;
+            }
+            self._lensDown = false;
+        }, { passive: true });
+
+        this._listen(window, "pointercancel", function () { self._lensDown = false; }, { passive: true });
+        this._listen(window, "blur", function () { self._lensDown = false; }, { passive: true });
+        if (typeof document !== "undefined") {
+            this._listen(document, "pointerleave", function () { self._lensDown = false; }, { passive: true });
+        }
 
         this._listen(window, "resize", function () {
             self.resize();
@@ -454,6 +544,10 @@
         this._listen(window, "click", function (e) {
             if (!self._activeStage || self._disposed) return;
             if (typeof document !== "undefined" && document.hidden) return;
+            if (self._suppressNextClick) {
+                self._suppressNextClick = false;
+                return;
+            }
             var target = e.target;
             if (target && target.closest && target.closest("a, button, input, select, textarea, [role='button'], .kw-eq-hud, .nav")) {
                 return;
@@ -534,6 +628,7 @@
         );
         if (!hasHalfFloat || typeof THREE.HalfFloatType === "undefined") {
             this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
+            this.renderer.toneMappingExposure = 1.05;
             this.renderer.outputEncoding = THREE.sRGBEncoding;
             return;
         }
@@ -598,8 +693,15 @@
             uniforms: {
                 uScene: { value: this._sceneRT.texture },
                 uBloom: { value: this._bloomRT1.texture },
-                uBloomStrength: { value: 0.85 },
-                uOpacity: { value: 1.0 }
+                uBloomStrength: { value: 0.52 },
+                uOpacity: { value: 1.0 },
+                uRes: { value: new THREE.Vector2(rw, rh) },
+                uTime: { value: 0.0 },
+                uGrain: { value: 0.014 },
+                uVignette: { value: 0.34 },
+                uCaStrength: { value: 0.0005 },
+                uLensActive: { value: 0.0 },
+                uPointerUV: { value: new THREE.Vector2(0.5, 0.5) }
             },
             vertexShader: FS_QUAD_VS,
             fragmentShader: COMPOSITE_FS,
@@ -751,6 +853,9 @@
             this._sceneRT.setSize(rw, rh);
             this._bloomRT1.setSize(bw, bh);
             this._bloomRT2.setSize(bw, bh);
+            if (this._compMat && this._compMat.uniforms.uRes) {
+                this._compMat.uniforms.uRes.value.set(rw, rh);
+            }
         }
 
         if (this._activeStage && typeof this._activeStage.resize === "function") {
@@ -820,8 +925,8 @@
         if (!scene) return;
         if (scene.background) scene.background = null;
 
-        var thr = typeof stage.bloomThreshold === "number" ? stage.bloomThreshold : getLookThreshold();
-        var str = typeof stage.bloomStrength === "number" ? stage.bloomStrength : 0.85;
+        var thr = typeof stage.bloomThreshold === "number" ? stage.bloomThreshold : 0.85;
+        var str = typeof stage.bloomStrength === "number" ? stage.bloomStrength : 0.52;
         var warpFactor = (root.hyperspaceJourney && typeof root.hyperspaceJourney.warpFactor === "number")
             ? root.hyperspaceJourney.warpFactor
             : 0.0;
@@ -867,22 +972,32 @@
         var bw = this._bloomRT1.width;
         var bh = this._bloomRT1.height;
         for (var i = 0; i < 2; i++) {
+            var stepScale = (i === 0) ? 1.0 : 1.25;
             this._blurMat.uniforms.uTex.value = this._bloomRT1.texture;
-            this._blurMat.uniforms.uDir.value.set(1.0 / bw, 0.0);
+            this._blurMat.uniforms.uDir.value.set(stepScale / bw, 0.0);
             this.renderer.setRenderTarget(this._bloomRT2);
             this.renderer.clear(true, false, false);
             this.renderer.render(this._blurScene, this._quadCam);
 
             this._blurMat.uniforms.uTex.value = this._bloomRT2.texture;
-            this._blurMat.uniforms.uDir.value.set(0.0, 1.0 / bh);
+            this._blurMat.uniforms.uDir.value.set(0.0, stepScale / bh);
             this.renderer.setRenderTarget(this._bloomRT1);
             this.renderer.clear(true, false, false);
             this.renderer.render(this._blurScene, this._quadCam);
         }
 
-        // Pass 5: ACES Filmic tone-mapped composite onto screen
+        // Pass 5: ACES Filmic tone-mapped composite onto screen (with grain, vignette, CA & lens zoom)
+        var lensHeld = this._lensDown && (performance.now() - this._lensDownTime >= 200) && !reduced;
+        var targetLens = lensHeld ? 1.0 : 0.0;
+        this._lensActive += (targetLens - this._lensActive) * 0.14;
+        if (this._lensActive < 0.0005 && !lensHeld) this._lensActive = 0.0;
+
         this._compMat.uniforms.uBloomStrength.value = str;
         this._compMat.uniforms.uOpacity.value = this._ingressOpacity;
+        this._compMat.uniforms.uTime.value = this._elapsed;
+        this._compMat.uniforms.uCaStrength.value = reduced ? 0.0 : 0.0005;
+        this._compMat.uniforms.uLensActive.value = this._lensActive;
+        this._compMat.uniforms.uPointerUV.value.set(this._pointerUV.x, this._pointerUV.y);
         this.renderer.setRenderTarget(null);
         this.renderer.clear(true, false, false);
         this.renderer.render(this._compScene, this._quadCam);

@@ -2630,7 +2630,7 @@ const initNavSim = (c) => {
                             ctx.stroke();
                             const tx = lx + Math.cos(arcAng) * rMly + 4;
                             const ty = ly + Math.sin(arcAng) * rMly - 4;
-                            if (tx > 12 && tx < W - 48 && ty > 12 && ty < H - 12) {
+                            if (tx >= 24 && tx < W - 48 && ty > 12 && ty < H - 12) {
                                 ctx.fillText(`${mly} Mly`, tx, ty);
                             }
                         }
@@ -2783,6 +2783,7 @@ const initNavSim = (c) => {
                         ctx.font = `400 ${f * 1.05}px ${fam}`;
                         const sw = labelW || Math.max(...lines.map((t) => ctx.measureText(t).width));
                         const sh = labelH || lines.length * f * 1.2;
+                        x = Math.max(24 + sw * 0.5, Math.min(W - 24 - sw * 0.5, x));
                         const anchorName = SUPER_ANCHORS[name];
                         const anchorL = anchorName && byName[anchorName];
                         const ap = anchorL ? M.projectUV(anchorL[3], anchorL[4], 0.02) : null;
@@ -2818,6 +2819,7 @@ const initNavSim = (c) => {
                         ctx.font = `italic 300 ${f * 1.02}px ${fam}`;
                         const vw = labelW || ctx.measureText(name).width;
                         const vh = labelH || f * 1.3;
+                        x = Math.max(28 + vw * 0.5, Math.min(W - 28 - vw * 0.5, x));
                         ctx.save();
                         ctx.shadowBlur = 0;
                         ctx.fillStyle = "rgba(6, 10, 20, 0.66)";
@@ -2837,6 +2839,7 @@ const initNavSim = (c) => {
                         let totalW = tw;
                         if (suf) { ctx.font = `400 ${f * 0.62}px ${fam}`; totalW += ctx.measureText(" " + suf + "MLY").width; }
                         const gh = labelH || f * 1.3;
+                        x = Math.max(28, Math.min(W - 28 - totalW, x));
                         ctx.save();
                         ctx.shadowBlur = 0;
                         ctx.fillStyle = "rgba(6, 10, 20, 0.66)";
@@ -2932,7 +2935,7 @@ const initNavSim = (c) => {
             chip2: `Re(<i>s</i>) = ½`,
             chip2Title: "Critical line & non-trivial zero wells",
             tail: ``,
-            readout: `Re(s) = ½ · Critical Strip & Non-Trivial Zeros`
+            readout: `w(t) = ζ(½ + it) · t = 4.00 · Z(t) = —`
         },
         "hub:domain-physics": {
             chip1: `d<i>s</i><sup>2</sup> = −(1 − 2<i>Mr</i>/<i>Σ</i>)d<i>t</i><sup>2</sup>`,
@@ -2982,6 +2985,7 @@ const initNavSim = (c) => {
     };
 
     let introEqReadoutBound = false;
+    let mathEqReadoutBound = false;
     const initSectionEquationHuds = () => {
         window.__SECTION_EQ_MODE__ = window.__SECTION_EQ_MODE__ || { sim: "hub:intro", mode: 0 };
         const secs = document.querySelectorAll(".snap-section");
@@ -3016,7 +3020,7 @@ const initNavSim = (c) => {
             const legendHtml = isLaniakeaHud
                 ? `<div class="kw-eq-legend"><span><i class="kw-leg-dot kw-leg-amber"></i>Infall / Overdensity</span><span><i class="kw-leg-dot kw-leg-blue"></i>Receding / Voids</span></div>`
                 : simKey === "hub:domain-math"
-                    ? `<div class="kw-eq-legend"><span><i class="kw-leg-dot kw-leg-cyan"></i>Cyan: Re(s) &lt; ½</span><span class="kw-leg-sep" aria-hidden="true">·</span><span><i class="kw-leg-dot kw-leg-gold"></i>Gold: Re(s) &gt; ½</span></div>`
+                    ? `<div class="kw-eq-legend kw-eq-legend--math"><span><i class="kw-leg-dot kw-leg-teal"></i>Teal: Weak · Re(s) &lt; ½</span><span class="kw-leg-sep" aria-hidden="true">·</span><span><i class="kw-leg-dot kw-leg-cream-gold"></i>Amber-Gold: Strong · Re(s) &gt; ½</span></div>`
                     : "";
             hud.innerHTML =
                 `<button type="button" class="kw-eq-collapse" aria-expanded="true" title="Toggle formula">−</button>` +
@@ -3107,6 +3111,46 @@ const initNavSim = (c) => {
                     readoutEl.textContent = txt;
                 }
             }, { passive: true });
+        }
+
+        if (!mathEqReadoutBound) {
+            mathEqReadoutBound = true;
+            let lastMathReadout = "";
+            const syncMathReadout = () => {
+                if (D.dataset.domain === "math" || (window.STAGE_MANAGER && typeof window.STAGE_MANAGER.getActiveKey === "function" && window.STAGE_MANAGER.getActiveKey() === "hub:domain-math")) {
+                    const readoutEl = document.querySelector('.kw-eq-hud[data-sim="hub:domain-math"] .kw-eq-readout, #domain-math .kw-eq-readout');
+                    if (readoutEl) {
+                        const ext = window.__ZETA_READOUT__;
+                        const stg = window.STAGE_MANAGER && typeof window.STAGE_MANAGER.getActiveStage === "function"
+                            ? window.STAGE_MANAGER.getActiveStage()
+                            : null;
+                        const data = ext || (stg && typeof stg.getReadout === "function" ? stg.getReadout() : stg);
+                        if (data && typeof data.trailHeadT === "number" && Number.isFinite(data.trailHeadT)) {
+                            const tVal = data.trailHeadT;
+                            const zVal = typeof data.Z === "number" ? data.Z : (typeof data._prevHeadZ === "number" ? data._prevHeadZ : null);
+                            const hp = data.headPos || data._headPos;
+                            const zeroT = typeof data.lastZero === "number" ? data.lastZero : (typeof data._lastDetectedZero === "number" ? data._lastDetectedZero : null);
+                            let txt = `w(t) = ζ(½ + ${tVal.toFixed(2)}i)`;
+                            if (hp && Number.isFinite(hp.re) && Number.isFinite(hp.im)) {
+                                const imSign = hp.im >= 0 ? "+" : "−";
+                                txt += ` = ${hp.re.toFixed(2)} ${imSign} ${Math.abs(hp.im).toFixed(2)}i`;
+                            }
+                            if (zVal !== null && Number.isFinite(zVal)) {
+                                txt += ` · Z(t) = ${zVal >= 0 ? "+" : "−"}${Math.abs(zVal).toFixed(2)}`;
+                            }
+                            if (zeroT !== null && Number.isFinite(zeroT)) {
+                                txt += ` · t₀ ≈ ${zeroT.toFixed(2)}`;
+                            }
+                            if (txt !== lastMathReadout) {
+                                lastMathReadout = txt;
+                                readoutEl.textContent = txt;
+                            }
+                        }
+                    }
+                }
+                setTimeout(() => requestAnimationFrame(syncMathReadout), 100);
+            };
+            requestAnimationFrame(syncMathReadout);
         }
     };
     KW.initSectionEquationHuds = initSectionEquationHuds;
@@ -3475,6 +3519,9 @@ const initNavSim = (c) => {
         };
 
         const laniakeaVisibility = () => {
+            if (window.__CUSTOM_STAGE_ACTIVE__ || (window.STAGE_MANAGER && typeof window.STAGE_MANAGER.isCustomStageActive === "function" && window.STAGE_MANAGER.isCustomStageActive())) {
+                return 0;
+            }
             const hs = window.hyperspaceJourney;
             if (hs && hs.isTransitioning) {
                 const tl = window.HyperspaceJourneyController && window.HyperspaceJourneyController.TIMELINE;
@@ -3489,6 +3536,8 @@ const initNavSim = (c) => {
                 }
                 return 0;
             }
+            if (hs && hs.currentIndex !== 0) return 0;
+            if (D.dataset.domain && D.dataset.domain !== "hub") return 0;
             const S = window.THREAD_STAGE; if (!S || !S.supported) return 1;
             const T = S.trans;
             if (T && T.active) {
@@ -3651,6 +3700,62 @@ const initNavSim = (c) => {
         }
         if (!window.hyperspaceJourney && typeof window.HyperspaceJourneyController === "function") {
             window.hyperspaceJourney = KW.hyperspaceJourney = new window.HyperspaceJourneyController();
+        }
+        // Align spacecraft nose & bank with local conformal field tangent on #domain-math + subtle thruster wake
+        if (window.SpacecraftController && !window.SpacecraftController.__kwMathFieldPatched) {
+            window.SpacecraftController.__kwMathFieldPatched = true;
+            const origDockPose = window.SpacecraftController.prototype.getEntryDockingPose;
+            const origUpdate = window.SpacecraftController.prototype.update;
+            if (typeof origDockPose === "function") {
+                window.SpacecraftController.prototype.getEntryDockingPose = function (sectionId, time) {
+                    const pose = origDockPose.call(this, sectionId, time);
+                    if (pose && (sectionId === "domain-math" || sectionId === "math") && pose.position && pose.lookAt && pose.velocity) {
+                        // Position spacecraft in the open lower-left/center corridor below the #domain-math HUD/CTA
+                        const t = Number(time) || 0;
+                        const wm = 0.24;
+                        const px = -1.6 + 2.4 * Math.sin(wm * t);
+                        const py = -7.6 + 0.9 * Math.sin(2.0 * wm * t + 0.5);
+                        const pz = -22.0 + 2.0 * Math.cos(wm * t);
+                        const vx = 2.4 * wm * Math.cos(wm * t);
+                        const vy = 0.9 * 2.0 * wm * Math.cos(2.0 * wm * t + 0.5);
+                        const vz = -2.0 * wm * Math.sin(wm * t);
+                        pose.position.set(px, py, pz);
+                        pose.velocity.set(vx, vy, vz);
+
+                        const dx = px - 1.75;
+                        const dy = py;
+                        let tx = dx * dx - dy * dy;
+                        let ty = 2.0 * dx * dy;
+                        if (tx * vx + ty * vy < 0) {
+                            tx = -tx;
+                            ty = -ty;
+                        }
+                        const tz = vz * 0.35;
+                        const len = Math.hypot(tx, ty, tz) || 1;
+                        pose.lookAt.set(
+                            px + (tx / len) * 6.0,
+                            py + (ty / len) * 6.0,
+                            pz + (tz / len) * 6.0
+                        );
+                        const fieldAngle = Math.atan2(ty, tx);
+                        pose.roll = -0.10 * Math.sin(wm * t) + 0.16 * Math.sin(fieldAngle);
+                    }
+                    return pose;
+                };
+            }
+            if (typeof origUpdate === "function") {
+                window.SpacecraftController.prototype.update = function (dt, state) {
+                    const isMath = D.dataset.domain === "math" || (window.STAGE_MANAGER && typeof window.STAGE_MANAGER.getActiveKey === "function" && window.STAGE_MANAGER.getActiveKey() === "hub:domain-math");
+                    if (isMath && state && typeof state.thrusterPower === "number" && state.thrusterPower <= 0.12) {
+                        const prevPower = state.thrusterPower;
+                        state.thrusterPower = 0.34;
+                        origUpdate.call(this, dt, state);
+                        state.thrusterPower = prevPower;
+                        return;
+                    }
+                    origUpdate.call(this, dt, state);
+                };
+            }
         }
         if (window.hyperspaceJourney && typeof window.hyperspaceJourney.syncToCurrentPage === "function") {
             window.hyperspaceJourney.syncToCurrentPage();

@@ -4215,8 +4215,9 @@ html[data-life-mode="simple"] .hero .snap-cue {
 .kw-eq-legend {
     display: flex;
     flex-wrap: wrap;
+    align-items: center;
     justify-content: flex-end;
-    gap: 6px 14px;
+    gap: 4px 10px;
     margin-top: 7px;
     padding-top: 6px;
     border-top: 1px solid rgba(255, 255, 255, 0.08);
@@ -4256,9 +4257,37 @@ html[data-life-mode="simple"] .hero .snap-cue {
     box-shadow: 0 0 6px rgba(36, 199, 240, 0.72);
 }
 
+.kw-leg-teal {
+    background: #1aa6b8;
+    box-shadow: 0 0 6px rgba(26, 166, 184, 0.72);
+}
+
 .kw-leg-gold {
     background: #f5ad47;
     box-shadow: 0 0 6px rgba(245, 173, 71, 0.72);
+}
+
+.kw-leg-cream-gold {
+    background: #e8b35a;
+    box-shadow: 0 0 6px rgba(232, 179, 90, 0.72);
+}
+
+.kw-eq-legend--math {
+    justify-content: flex-start;
+}
+
+/* Fix left-edge text clipping on #domain-math across all viewports */
+#domain-math {
+    box-sizing: border-box;
+    padding-left: clamp(24px, 4vw, 64px);
+    padding-right: clamp(24px, 4vw, 64px);
+}
+#domain-math .snap-inner,
+html[data-layout="callout"] #domain-math .kw-editorial-col {
+    box-sizing: border-box;
+    margin-left: 0;
+    left: 0;
+    padding-left: 4px;
 }
 
 .kw-leg-sep {

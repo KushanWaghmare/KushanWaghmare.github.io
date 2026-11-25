@@ -1274,6 +1274,8 @@ uniform vec3 uGradeGamma;
 uniform vec3 uGradeGain;
 uniform float uGodRayStrength;
 uniform float uAnamorphic;
+uniform float uLensActive;
+uniform vec2 uPointerUV;
 out vec4 fragColor;
 
 vec3 acesFilm(vec3 x) {
@@ -1367,6 +1369,27 @@ void main() {
     vec2 centred = baseUV - uWarpCentre;
     float edgeR2 = dot(baseUV - 0.5, baseUV - 0.5);
 
+    // Global Hold-Mouse-Button Refractive Lens Zoom (~2.2x around uPointerUV)
+    float lensRim = 0.0;
+    vec2 lensDisp = vec2(0.0);
+    if (uLensActive > 0.001) {
+        float aspect = uRes.x / max(1.0, uRes.y);
+        vec2 delta = baseUV - uPointerUV;
+        vec2 deltaAspect = vec2(delta.x * aspect, delta.y);
+        float dist = length(deltaAspect);
+        float px = 1.0 / max(1.0, uRes.y);
+        float lensRadius = 0.13 * mix(0.65, 1.0, uLensActive);
+        float lensMask = smoothstep(lensRadius, lensRadius - px * 3.0, dist) * uLensActive;
+        float rNorm = clamp(dist / max(1e-4, lensRadius), 0.0, 1.0);
+        float mag = mix(1.0, 1.0 / 2.2, lensMask * (1.0 - 0.14 * rNorm * rNorm));
+        baseUV = clamp(uPointerUV + delta * mag, 0.001, 0.999);
+        centred = baseUV - uWarpCentre;
+        edgeR2 = dot(baseUV - 0.5, baseUV - 0.5);
+        float rimDist = abs(dist - lensRadius);
+        lensRim = (1.0 - smoothstep(0.0, px * 1.4, rimDist)) * uLensActive;
+        lensDisp = (dist > 1e-4 ? (deltaAspect / dist) : vec2(0.0)) * (lensRim * 0.0016);
+    }
+
     vec3 sceneRgb;
     vec3 bloomRgb;
 
@@ -1397,8 +1420,8 @@ void main() {
         }
         sceneRgb = accS / wSum;
         bloomRgb = accB / wSum;
-    } else if (uCaStrength > 0.0001 && edgeR2 > 0.06) {
-        vec2 caVec = (baseUV - 0.5) * (uCaStrength * edgeR2 * 2.2);
+    } else if ((uCaStrength > 0.0001 && edgeR2 > 0.04) || lensRim > 0.001) {
+        vec2 caVec = (baseUV - 0.5) * (uCaStrength * edgeR2 * 2.2) + lensDisp;
         sceneRgb.r = texture(uSceneTex, clamp(baseUV + caVec, 0.001, 0.999)).r;
         sceneRgb.g = texture(uSceneTex, baseUV).g;
         sceneRgb.b = texture(uSceneTex, clamp(baseUV - caVec, 0.001, 0.999)).b;
@@ -1408,9 +1431,9 @@ void main() {
         bloomRgb = sampleBloomTent(uBloomTex, baseUV);
     }
 
-    // Deep pitch-black space background + HDR scene + warp-scaled selective bloom
+    // Deep pitch-black space background + HDR scene (exposure ~1.05) + warp-scaled selective bloom
     float effectiveBloom = uBloomStrength * (1.0 + uWarpStrength * 0.65);
-    vec3 hdr = max(vec3(0.0), sceneRgb * 1.06 + bloomRgb * uBloomTint * (effectiveBloom * 0.92) - vec3(0.0012));
+    vec3 hdr = max(vec3(0.0), sceneRgb * 1.05 + bloomRgb * uBloomTint * (effectiveBloom * 0.92) - vec3(0.0012));
 
     // Quality-gated radial god-ray scattering towards warp centre
     if (uGodRayStrength > 0.001) {
@@ -1467,6 +1490,10 @@ void main() {
     if (uWarpStrength > 0.05) {
         float warpGlow = edgeR2 * uWarpStrength * 0.35 * nonBlackMask;
         srgb += vec3(0.12, 0.35, 0.85) * warpGlow;
+    }
+
+    if (lensRim > 0.001) {
+        srgb = mix(srgb, vec3(0.886, 0.910, 0.941), lensRim * 0.45);
     }
 
     fragColor = vec4(mix(srgb, pixOut, clamp(uPixelArt, 0.0, 1.0)), 1.0);

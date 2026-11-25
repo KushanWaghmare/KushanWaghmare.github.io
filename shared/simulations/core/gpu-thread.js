@@ -367,7 +367,7 @@
     let trailRT = [null, null];
     let trailReadIdx = 0;
     let trailNeedsReset = true;
-    let sceneRT = null, skyRT = null, kerrRT = null, bloomBrightRT = null, bloomPingRT = null, bloomPongRT = null;
+    let sceneRT = null, sceneMsaaRT = null, skyRT = null, kerrRT = null, bloomBrightRT = null, bloomPingRT = null, bloomPongRT = null;
     let postQuality = 2; // 2 = dual-pass wide bloom, 1 = single-pass bloom, 0 = half-res single-pass bloom
     let skyQualityTier = 2; // 2 = high, 1 = medium, 0 = low
     let activeParticleScale = 1.0; // 1.0 -> 0.75 -> 0.55 under sustained load
@@ -385,6 +385,32 @@
         if (!rt) return;
         if (rt.fbo) gl.deleteFramebuffer(rt.fbo);
         if (rt.tex) gl.deleteTexture(rt.tex);
+        if (rt.rbo) gl.deleteRenderbuffer(rt.rbo);
+    };
+
+    const createMsaaRenderTarget = (w, h, useHalfFloat) => {
+        if (typeof gl.renderbufferStorageMultisample !== "function") return null;
+        const maxSamples = gl.getParameter(gl.MAX_SAMPLES) || 0;
+        const samples = Math.min(4, maxSamples);
+        if (samples < 2) return null;
+
+        const rbo = gl.createRenderbuffer();
+        gl.bindRenderbuffer(gl.RENDERBUFFER, rbo);
+        gl.renderbufferStorageMultisample(gl.RENDERBUFFER, samples, useHalfFloat ? gl.RGBA16F : gl.RGBA8, w, h);
+
+        const fbo = gl.createFramebuffer();
+        gl.bindFramebuffer(gl.FRAMEBUFFER, fbo);
+        gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.RENDERBUFFER, rbo);
+
+        const complete = (gl.checkFramebufferStatus(gl.FRAMEBUFFER) === gl.FRAMEBUFFER_COMPLETE);
+        gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+        gl.bindRenderbuffer(gl.RENDERBUFFER, null);
+        if (!complete) {
+            gl.deleteFramebuffer(fbo);
+            gl.deleteRenderbuffer(rbo);
+            return null;
+        }
+        return { fbo, rbo, width: w, height: h, samples };
     };
 
     const createRenderTarget = (w, h, useHalfFloat) => {
@@ -445,6 +471,7 @@
         deleteRenderTarget(trailRT[0]);
         deleteRenderTarget(trailRT[1]);
         deleteRenderTarget(sceneRT);
+        deleteRenderTarget(sceneMsaaRT);
         deleteRenderTarget(skyRT);
         deleteRenderTarget(kerrRT);
         deleteRenderTarget(bloomBrightRT);
@@ -464,6 +491,7 @@
         trailRT[0] = createRenderTarget(pw, ph, hdrSupported);
         trailRT[1] = createRenderTarget(pw, ph, hdrSupported);
         sceneRT = createRenderTarget(pw, ph, hdrSupported);
+        sceneMsaaRT = createMsaaRenderTarget(pw, ph, hdrSupported);
         skyRT = wantSkyHalf ? createRenderTarget(sw, sh, hdrSupported) : null;
         kerrRT = createRenderTarget(kw, kh, hdrSupported);
         bloomBrightRT = createRenderTarget(hw, hh, hdrSupported);
@@ -558,7 +586,8 @@
             "uSceneTex", "uBloomTex", "uRes", "uTime", "uBloomStrength", "uBloomTint",
             "uVignette", "uGrain", "uCaStrength", "uWarpStrength", "uWarpCentre", "uFogTint",
             "uShockwave", "uShockwaveRadius", "uIsLight", "uDebugMode", "uInside", "uInnerTint", "uPixelArt",
-            "uGradeLift", "uGradeGamma", "uGradeGain", "uGodRayStrength", "uAnamorphic"
+            "uGradeLift", "uGradeGamma", "uGradeGain", "uGodRayStrength", "uAnamorphic",
+            "uLensActive", "uPointerUV"
         ]);
 
         // 1. Single Shared Swarm VAO
@@ -886,9 +915,25 @@
 
     let isPointerDragging = false;
     let lastDragX = 0, lastDragY = 0;
+    let lensPointerDown = false;
+    let lensDownTime = 0;
+    let suppressNextStageClick = false;
+    let lensActive = 0.0;
+    const pointerUV = [0.5, 0.5];
+
+    const updatePointerUV = (e) => {
+        pointerUV[0] = clamp(e.clientX / Math.max(1, width), 0.0, 1.0);
+        pointerUV[1] = clamp(1.0 - (e.clientY / Math.max(1, height)), 0.0, 1.0);
+    };
 
     listen(window, "pointerdown", (e) => {
         if (e.target && e.target.closest && e.target.closest("a, button, input, .nav, .snap-pager, .card, .pill, .stage-debug-hud")) return;
+        if (e.button === undefined || e.button === 0) {
+            lensPointerDown = true;
+            lensDownTime = performance.now();
+            suppressNextStageClick = false;
+            updatePointerUV(e);
+        }
         isPointerDragging = true;
         lastDragX = e.clientX;
         lastDragY = e.clientY;
@@ -897,6 +942,7 @@
     listen(window, "pointermove", (e) => {
         ctxState.targetPointerX = ((e.clientX / Math.max(1, width)) - 0.5) * 2.0;
         ctxState.targetPointerY = ((e.clientY / Math.max(1, height)) - 0.5) * 2.0;
+        updatePointerUV(e);
 
         if (isPointerDragging && appMode === "INSIDE") {
             const dx = e.clientX - lastDragX;
@@ -908,9 +954,16 @@
         }
     }, { passive: true });
 
-    listen(window, "pointerup", () => { isPointerDragging = false; });
-    listen(window, "pointercancel", () => { isPointerDragging = false; });
-    listen(window, "blur", () => { isPointerDragging = false; });
+    listen(window, "pointerup", () => {
+        if (lensPointerDown && (performance.now() - lensDownTime >= 200)) {
+            suppressNextStageClick = true;
+        }
+        lensPointerDown = false;
+        isPointerDragging = false;
+    });
+    listen(window, "pointercancel", () => { isPointerDragging = false; lensPointerDown = false; });
+    listen(window, "blur", () => { isPointerDragging = false; lensPointerDown = false; });
+    listen(document, "pointerleave", () => { isPointerDragging = false; lensPointerDown = false; });
 
     let isNavigatingExplore = false;
     let handoff = null;
@@ -1187,6 +1240,11 @@
 
         // Allow all interactive elements (links, buttons, inputs, pills, cards, snap-cta-btn) to function natively
         if (e.target && e.target.closest && e.target.closest("a, button, input, .nav, .snap-pager, .card, .pill, .stage-debug-hud")) return;
+
+        if (suppressNextStageClick) {
+            suppressNextStageClick = false;
+            return;
+        }
 
         const activeForm = formations[currentIndex];
         if (activeForm && typeof activeForm.onClick === "function") {
@@ -1498,7 +1556,7 @@
         streakScale: LOOK.streakScale,
         celestialBrightness: (LOOK && LOOK.celestialBrightness) || 0.18,
         vignette: 0.38,
-        ca: 0.002,
+        ca: 0.0005,
         grain: 0.014,
         godRays: 0.0,
         anamorphic: 0.06,
@@ -1617,8 +1675,8 @@
         const vec3Or = (v, fallback) => (Array.isArray(v) && v.length >= 3) ? [v[0], v[1], v[2]] : fallback.slice();
         const parsed = {
             palette: (p.palette || []).map(hexToRgb01),
-            bloomStrength: (p.bloom && typeof p.bloom.strength === "number") ? p.bloom.strength : 0.88,
-            bloomThreshold: (p.bloom && typeof p.bloom.threshold === "number") ? p.bloom.threshold : 0.78,
+            bloomStrength: (p.bloom && typeof p.bloom.strength === "number") ? p.bloom.strength : 0.52,
+            bloomThreshold: (p.bloom && typeof p.bloom.threshold === "number") ? p.bloom.threshold : 0.85,
             bloomTint: (p.bloom && Array.isArray(p.bloom.tint)) ? p.bloom.tint.slice() : [1.0, 1.0, 1.0],
             fogColour: (p.fog && Array.isArray(p.fog.colour)) ? p.fog.colour.slice() : [0.022, 0.056, 0.145],
             fogDensity: (p.fog && typeof p.fog.density === "number") ? p.fog.density : 0.0035,
@@ -1658,7 +1716,7 @@
             },
             post: {
                 vignette: numOr(postRaw.vignette, 0.38),
-                ca: numOr(postRaw.ca, 0.002),
+                ca: numOr(postRaw.ca, 0.0005),
                 grain: numOr(postRaw.grain, 0.014),
                 godRays: numOr(postRaw.godRays, 0.0),
                 anamorphic: numOr(postRaw.anamorphic, 0.06),
@@ -4283,8 +4341,9 @@
 
         trailReadIdx = trailWriteIdx;
 
-        // Pass 2: Assemble Linear HDR Scene in sceneRT (Parallax Starfield + Same-Scene Aux + Trailed Swarm)
-        gl.bindFramebuffer(gl.FRAMEBUFFER, sceneRT.fbo);
+        // Pass 2: Assemble Linear HDR Scene in sceneRT (with optional 4x WebGL2 MSAA)
+        const activeSceneFbo = sceneMsaaRT ? sceneMsaaRT.fbo : sceneRT.fbo;
+        gl.bindFramebuffer(gl.FRAMEBUFFER, activeSceneFbo);
         gl.viewport(0, 0, pw, ph);
         gl.clearColor(0, 0, 0, 0);
         gl.clear(gl.COLOR_BUFFER_BIT);
@@ -4373,7 +4432,7 @@
             drawQuad();
 
             if (useSkyRT) {
-                gl.bindFramebuffer(gl.FRAMEBUFFER, sceneRT.fbo);
+                gl.bindFramebuffer(gl.FRAMEBUFFER, activeSceneFbo);
                 gl.viewport(0, 0, pw, ph);
                 gl.enable(gl.BLEND);
                 if (isLight) {
@@ -4422,7 +4481,7 @@
             drawQuad();
 
             // Blit kerrRT into sceneRT with linear hardware filtering and premultiplied alpha masking
-            gl.bindFramebuffer(gl.FRAMEBUFFER, sceneRT.fbo);
+            gl.bindFramebuffer(gl.FRAMEBUFFER, activeSceneFbo);
             gl.viewport(0, 0, pw, ph);
             gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
             gl.useProgram(blitAddProg);
@@ -4545,6 +4604,14 @@
             gl.bindVertexArray(null);
         }
 
+        // Resolve 4x MSAA scene buffer into sceneRT texture before sampling in Bloom/Composite
+        if (sceneMsaaRT) {
+            gl.bindFramebuffer(gl.READ_FRAMEBUFFER, sceneMsaaRT.fbo);
+            gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, sceneRT.fbo);
+            gl.blitFramebuffer(0, 0, pw, ph, 0, 0, pw, ph, gl.COLOR_BUFFER_BIT, gl.NEAREST);
+            gl.bindFramebuffer(gl.READ_FRAMEBUFFER, null);
+        }
+
         // Pass 3: Selective HDR Bloom (Bright-Pass + Separable 9-Tap Gaussian Blur)
         gl.disable(gl.BLEND);
         if (!isLight && brightPassProg && blurProg) {
@@ -4573,16 +4640,16 @@
             gl.uniform2f(blurUniforms.uTexelStep, 0.0, 1.0 / bh);
             drawQuad();
 
-            // Iteration 2: wide atmospheric halo (adaptive)
+            // Iteration 2: moderate atmospheric halo (adaptive)
             if (postQuality >= 2) {
                 gl.bindFramebuffer(gl.FRAMEBUFFER, bloomPingRT.fbo);
                 gl.bindTexture(gl.TEXTURE_2D, bloomPongRT.tex);
-                gl.uniform2f(blurUniforms.uTexelStep, 2.1 / bw, 0.0);
+                gl.uniform2f(blurUniforms.uTexelStep, 1.45 / bw, 0.0);
                 drawQuad();
 
                 gl.bindFramebuffer(gl.FRAMEBUFFER, bloomPongRT.fbo);
                 gl.bindTexture(gl.TEXTURE_2D, bloomPingRT.tex);
-                gl.uniform2f(blurUniforms.uTexelStep, 0.0, 2.1 / bh);
+                gl.uniform2f(blurUniforms.uTexelStep, 0.0, 1.45 / bh);
                 drawQuad();
             }
         }
@@ -4637,9 +4704,17 @@
         gl.uniform1f(compositeUniforms.uWarpStrength, isReducedMotion() ? 0.0 : trans.warpStrength);
         gl.uniform2f(compositeUniforms.uWarpCentre, heroScreenX, heroScreenY);
         gl.uniform3f(compositeUniforms.uFogTint, postState.fogTint[0], postState.fogTint[1], postState.fogTint[2]);
+        // Smoothly ramp hold-mouse-button lens zoom (>= 200ms hold -> 1.0, release -> 0.0, lerp 0.14)
+        const lensHeld = lensPointerDown && (performance.now() - lensDownTime >= 200) && !isReducedMotion();
+        const targetLens = lensHeld ? 1.0 : 0.0;
+        lensActive += (targetLens - lensActive) * 0.14;
+        if (lensActive < 0.0005 && !lensHeld) lensActive = 0.0;
+
         gl.uniform1f(compositeUniforms.uIsLight, isLight ? 1.0 : 0.0);
         gl.uniform1f(compositeUniforms.uPixelArt, ctxState.pixelMix || 0.0);
         gl.uniform1i(compositeUniforms.uDebugMode, debugMode);
+        gl.uniform1f(compositeUniforms.uLensActive, lensActive);
+        gl.uniform2f(compositeUniforms.uPointerUV, pointerUV[0], pointerUV[1]);
 
         drawQuad();
         gl.activeTexture(gl.TEXTURE0);
