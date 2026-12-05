@@ -1,0 +1,176 @@
+---
+import "../styles/style.css";
+---
+<!doctype html>
+<html lang="en-GB" data-domain="datascience" data-page="domain" data-theme="dark" data-font="space">
+<head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <title>Data Science · Kushan Waghmare</title>
+    <meta name="description" content="Statistical learning, agent-based modelling and non-convex optimisation: emergent collective behaviour, opinion dynamics, and complex stochastic systems." />
+    <meta name="author" content="Kushan Waghmare" />
+    <meta name="theme-color" content="#000000" />
+    <link rel="canonical" href="https://kushanwaghmare.github.io/datascience.html" />
+    <meta property="og:title" content="Data Science · Kushan Waghmare" />
+    <meta property="og:description" content="Statistical learning, agent-based modelling and non-convex optimisation: emergent collective behaviour, opinion dynamics, and complex stochastic systems." />
+    <meta property="og:type" content="website" />
+    <meta property="og:url" content="https://kushanwaghmare.github.io/datascience.html" />
+    <meta name="twitter:card" content="summary" />
+    <meta name="twitter:title" content="Data Science · Kushan Waghmare" />
+    <meta name="twitter:description" content="Statistical learning, agent-based modelling and non-convex optimisation: emergent collective behaviour, opinion dynamics, and complex stochastic systems." />
+    <script type="application/ld+json">{"@context":"https://schema.org","@type":"Person","name":"Kushan Waghmare","url":"https://kushanwaghmare.github.io","email":"mailto:kushanwaghmare@gmail.com","sameAs":["https://github.com/KushanWaghmare","https://orcid.org/0009-0002-1842-8921"],"affiliation":[{"@type":"CollegeOrUniversity","name":"Indian Institute of Technology Madras"},{"@type":"CollegeOrUniversity","name":"Vidya Bharati Mahavidyalaya"}]}</script>
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <script is:inline>try{document.documentElement.dataset.theme="dark";localStorage.setItem("theme","dark");const q=new URLSearchParams(location.search);const f=q.get("font")||localStorage.getItem("kw_font")||"space";document.documentElement.dataset.font=f;if(q.get("font"))localStorage.setItem("kw_font",f);const ly=q.get("layout")||localStorage.getItem("kw-layout");document.documentElement.dataset.layout=(ly!=="classic"&&window.innerWidth>=1100)?"callout":"classic";}catch(e){document.documentElement.dataset.theme="dark";document.documentElement.dataset.font="space";document.documentElement.dataset.layout=window.innerWidth>=1100?"callout":"classic";}</script>
+    <link rel="preconnect" href="https://api.fontshare.com" crossorigin />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500;700&family=Newsreader:ital,opsz,wght@0,6..72,300;0,6..72,400;0,6..72,500;1,6..72,400&family=Space+Grotesk:wght@600;700&display=swap" />
+    <link rel="stylesheet" href="https://api.fontshare.com/v2/css?f[]=general-sans@400,500,600,700&f[]=cabinet-grotesk@700,800&display=swap" />
+        <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css" />
+    <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js"></script>
+    <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/contrib/auto-render.min.js"></script>
+    <script defer src="/shared/data.js?v=82"></script>
+    <!-- Simulations: Mathematical Foundations -->
+    <script defer src="/shared/simulations/math/diffusion-math.js?v=82"></script>
+    <script defer src="/shared/simulations/math/mobius-math.js?v=82"></script>
+    <script defer src="/shared/simulations/math/lattice-math.js?v=82"></script>
+    <!-- Simulations: Quantum & Black Hole Physics -->
+    <script defer src="/shared/simulations/quantum/qsim-math.js?v=82"></script>
+    <script defer src="/shared/simulations/blackhole/blackhole-physics.js?v=82"></script>
+    <!-- Simulations: Slide Registry -->
+    <script defer src="/shared/simulations/canvas2d/slides.js?v=82"></script>
+    <!-- Simulations: Unified Particle Engine (Core Stage) -->
+    <script defer src="/shared/simulations/core/thread-math.js?v=82"></script>
+    <script defer src="/shared/simulations/core/gpu-thread-shaders.js?v=82"></script>
+    <script defer src="/shared/simulations/core/gpu-thread-formations.js?v=82"></script>
+    <script defer src="/shared/simulations/laniakea/LaniakeaFormation.js?v=82"></script>
+    <script defer src="/shared/simulations/math/MathFormations.js?v=82"></script>
+    <script defer src="/shared/simulations/physics/PhysicsFormations.js?v=82"></script>
+    <script defer src="/shared/simulations/datascience/DataScienceFormation.js?v=82"></script>
+    <script defer src="/shared/simulations/quant/QuantCrystalFormation.js?v=82"></script>
+    <script defer src="/shared/simulations/cs/QuantumCSFormation.js?v=82"></script>
+    <script defer src="/shared/simulations/contact/EarthMoonContactFormation.js?v=82"></script>
+    <script defer src="/shared/simulations/core/gpu-thread.js?v=82"></script>
+    <!-- Hyperspace & Spacecraft Overlay Engine -->
+    <script defer src="https://cdn.jsdelivr.net/npm/three@0.149.0/build/three.min.js"></script>
+    <script defer src="https://cdn.jsdelivr.net/npm/three@0.147.0/examples/js/loaders/GLTFLoader.js"></script>
+    <script defer src="https://cdn.jsdelivr.net/npm/three@0.147.0/examples/js/loaders/DRACOLoader.js"></script>
+    <script defer src="/shared/simulations/hyperspace/HyperspaceEngine.js?v=82"></script>
+    <script defer src="/shared/simulations/hyperspace/SpacecraftController.js?v=82"></script>
+    <script defer src="/shared/simulations/hyperspace/HyperspaceAudio.js?v=82"></script>
+    <script defer src="/shared/simulations/hyperspace/HyperspaceJourneyController.js?v=82"></script>
+    <!-- App Controller -->
+    <script defer src="/shared/app.js?v=82"></script>
+
+</head>
+<body>
+    <canvas id="stage-canvas" class="stage-canvas" aria-hidden="true"></canvas>
+    
+    <header class="nav" style="background:transparent;border-color:transparent;backdrop-filter:none;-webkit-backdrop-filter:none;box-shadow:none;">
+    <div class="nav-brand-group">
+        <a class="brand" href="/" aria-label="Home">KW<b>/</b><span>portfolio</span></a>
+    </div>
+    <nav class="links" aria-label="Navigation">
+        <a href="/papers" class=""><span class="full">Papers</span><span class="short">Papers</span></a>
+        <a href="/courses" class=""><span class="full">Courses</span><span class="short">Courses</span></a>
+        <a href="#about-contact" class="nav-contact-link"><span class="full">Contact</span><span class="short">Contact</span></a>
+        <button class="sound-btn" type="button" aria-label="Mute sound effects" title="Mute audio"><svg class="sound-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path class="sound-waves" d="M15.54 8.46a5 5 0 0 1 0 7.07"/><path class="sound-mute-slash" d="M22 9l-6 6M16 9l6 6"/></svg></button>
+    </nav>
+</header>
+    <main is:raw id="main">
+    
+    <section class="snap-section project-snap hero" id="proj-regularised-regression" data-domain="datascience" data-sim="domain:datascience:1">
+        <div class="snap-inner">
+            <div class="crumbs" data-hero><a href="index.html">Home</a> / <span>Data Science</span> · Project 01 of 02</div>
+            <h1 class="snap-title" data-hero>Regularised Regression from Scratch</h1>
+            <p class="lead snap-lead" data-hero>OLS, ridge and lasso derived and implemented from linear algebra, with the bias–variance trade-off made explicit.</p>
+            <div class="hero-eq glass snap-eq" data-hero>$$\min_{\boldsymbol\beta}\ \tfrac1{2n}\lVert\mathbf y-X\boldsymbol\beta\rVert_2^2+\lambda\,\lVert\boldsymbol\beta\rVert_1$$</div>
+            <div class="snap-projects" data-hero>
+                <span class="snap-proj-label">Architecture:</span>
+                <span class="snap-proj-pill glass"><strong>Python</strong></span><span class="snap-proj-pill glass"><strong>NumPy</strong></span><span class="snap-proj-pill glass"><strong>Linear algebra</strong></span>
+                <span class="tag-status">Draft</span>
+            </div>
+            <div class="snap-actions" data-hero>
+                <a href="project.html?p=regularised-regression" class="snap-cta-btn glass">
+                    <span>Read Deep-Dive &amp; Architecture</span>
+                    <span class="arr">→</span>
+                </a>
+                <span class="snap-count">4 core subsystems</span>
+            </div>
+        </div>
+        <div class="sim-tag" aria-hidden="true">OLS vs Ridge (L₂) & Lasso (L₁) · λ = 0.35 · sparse L₁ diamond & elliptical RSS contours</div>
+        <a class="snap-cue" href="#proj-spectral-clustering">Next: Spectral Clustering on Graphs</a>
+    </section>
+    <section class="snap-section project-snap" id="proj-spectral-clustering" data-domain="datascience" data-sim="domain:datascience:2">
+        <div class="snap-inner">
+            <div class="crumbs" data-reveal><a href="index.html">Home</a> / <span>Data Science</span> · Project 02 of 02</div>
+            <h2 class="snap-title" data-reveal>Spectral Clustering on Graphs</h2>
+            <p class="lead snap-lead" data-reveal>Recovering communities in a stochastic block model from the eigenvectors of the graph Laplacian.</p>
+            <div class="hero-eq glass snap-eq" data-reveal>$$L=D-A,\qquad L_{\mathrm{sym}}=I-D^{-1/2}AD^{-1/2}$$</div>
+            <div class="snap-projects" data-reveal>
+                <span class="snap-proj-label">Architecture:</span>
+                <span class="snap-proj-pill glass"><strong>Graph theory</strong></span><span class="snap-proj-pill glass"><strong>Spectral methods</strong></span><span class="snap-proj-pill glass"><strong>NumPy</strong></span>
+                <span class="tag-status">Draft</span>
+            </div>
+            <div class="snap-actions" data-reveal>
+                <a href="project.html?p=spectral-clustering" class="snap-cta-btn glass">
+                    <span>Read Deep-Dive &amp; Architecture</span>
+                    <span class="arr">→</span>
+                </a>
+                <span class="snap-count">4 core subsystems</span>
+            </div>
+        </div>
+        <div class="sim-tag" aria-hidden="true">Stochastic Block Model (K=5) · Laplacian L_sym spectral embedding morph</div>
+        <a class="snap-cue" href="#domain-explore">Next: Explore other domains</a>
+    </section>
+
+    <section class="snap-section about-contact-section" id="domain-explore" data-domain="contact" data-sim="domain:datascience:3" style="--a:var(--rgb-contact)">
+        <div class="snap-inner">
+            <div class="section-head" data-reveal><span class="idx">03</span><h2>Explore Other Domains</h2></div>
+            <p class="lead" data-reveal style="margin-bottom:28px">Navigate through other core domains of mathematical modelling, physics simulations, stochastic calculus, and machine systems.</p>
+            <div class="pills" data-reveal style="margin-bottom:36px">
+                
+                <a class="pill" style="--a:var(--rgb-math)" href="math.html">Mathematics →</a>
+                <a class="pill" style="--a:var(--rgb-physics)" href="physics.html">Physics →</a>
+                <a class="pill" style="--a:var(--rgb-quant)" href="quant.html">Quant Finance →</a>
+                <a class="pill" style="--a:var(--rgb-cs)" href="cs.html">Computer Science →</a>
+                <a class="pill" href="index.html">← Back to Hub</a>
+            </div>
+            
+        <div class="contact-card glass" data-reveal>
+            <div class="contact-header">
+                <span class="contact-status"><span class="status-dot"></span> Open to quant, ML &amp; systems research</span>
+                <h3 class="contact-title">Get in touch</h3>
+                <p class="contact-lead">For research collaborations, quantitative modelling, or systems engineering roles, email directly or review my code and publications below.</p>
+            </div>
+            <div class="contact-grid">
+                <div class="contact-item">
+                    <span class="contact-label">Direct Email</span>
+                    <a href="mailto:kushanwaghmare@gmail.com" class="contact-value">kushanwaghmare@gmail.com</a>
+                    <button type="button" class="copy-btn pill" data-copy="kushanwaghmare@gmail.com" aria-label="Copy email address to clipboard">
+                        <span class="copy-icon">⎘</span> <span class="copy-text">Copy Email</span>
+                    </button>
+                </div>
+                <div class="contact-item">
+                    <span class="contact-label">Code Repositories</span>
+                    <a href="https://github.com/KushanWaghmare" target="_blank" rel="noopener" class="contact-value">github.com/KushanWaghmare</a>
+                    <a href="https://github.com/KushanWaghmare" target="_blank" rel="noopener" class="pill">View GitHub →</a>
+                </div>
+                <div class="contact-item">
+                    <span class="contact-label">Academic Identity</span>
+                    <a href="https://orcid.org/0009-0002-1842-8921" target="_blank" rel="noopener" class="contact-value">0009-0002-1842-8921</a>
+                    <a href="https://orcid.org/0009-0002-1842-8921" target="_blank" rel="noopener" class="pill">ORCID Record →</a>
+                </div>
+                <div class="contact-item">
+                    <span class="contact-label">Security &amp; Encryption</span>
+                    <span class="contact-value contact-value--mono">4A8F 2B10 9D17 38E4 C901 88A2</span>
+                    <span class="pill pill--muted">GPG Verified</span>
+                </div>
+            </div>
+            <div class="kw-footer-bar"><span>© Kushan Waghmare · Figure-8 Three-Body Stage</span><a href="#intro" class="pill kw-back-top">↑ Warp to Top</a></div>
+        </div>
+        </div>
+        <div class="sim-tag" aria-hidden="true">Fokker–Planck Langevin diffusion · ∂p/∂t = ∇·(∇V p + D∇p) · Kramers double-well escape</div>
+    </section></main>
+</body>
+</html>

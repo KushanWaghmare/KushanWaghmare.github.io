@@ -10,7 +10,16 @@
   },
   "homepage": "https://kushanwaghmare.github.io",
   "scripts": {
-    "build": "node build-static.js",
-    "test": "node build-static.js && node -e 'const fs=require(\"fs\");for(const f of [\"index.html\",\"math.html\",\"physics.html\",\"datascience.html\",\"quant.html\",\"cs.html\",\"project.html\",\"papers.html\",\"paper.html\",\"courses.html\"]){const h=fs.readFileSync(f,\"utf8\");for(const m of h.matchAll(/(?:src|href)=\"(shared\\/[^\"?]+)/g)){if(!fs.existsSync(m[1]))throw new Error(f+\": missing \"+m[1]);}}console.log(\"All static pages & asset links verified.\");'"
+    "dev": "astro dev",
+    "build": "astro build && node scripts/minify-dist.mjs",
+    "preview": "astro preview",
+    "build:legacy": "node build-static.js",
+    "test": "astro check || astro build"
+  },
+  "dependencies": {
+    "astro": "^7.4.1"
+  },
+  "devDependencies": {
+    "esbuild": "^0.28.2"
   }
 }

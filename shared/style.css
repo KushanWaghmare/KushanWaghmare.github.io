@@ -4354,3 +4354,17 @@ html[data-layout="callout"] .kw-editorial-col:has(.kw-eq-hud) .snap-eq,
     display: none !important;
 }
 
+
+.contact-value--mono {
+    font-family: var(--mono);
+    font-size: 0.88rem;
+}
+.pill--muted {
+    opacity: 0.8;
+}
+.sound-btn[data-muted="true"] .sound-waves {
+    display: none;
+}
+.sound-btn:not([data-muted="true"]) .sound-mute-slash {
+    display: none;
+}

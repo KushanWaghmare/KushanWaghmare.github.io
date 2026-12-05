@@ -1,4 +1,15 @@
 {
-  "buildCommand": "node build-static.js",
-  "outputDirectory": "."
+  "buildCommand": "npm run build",
+  "outputDirectory": "dist",
+  "redirects": [
+    { "source": "/math.html", "destination": "/math", "permanent": true },
+    { "source": "/physics.html", "destination": "/physics", "permanent": true },
+    { "source": "/datascience.html", "destination": "/datascience", "permanent": true },
+    { "source": "/quant.html", "destination": "/quant", "permanent": true },
+    { "source": "/cs.html", "destination": "/cs", "permanent": true },
+    { "source": "/project.html", "destination": "/project", "permanent": true },
+    { "source": "/papers.html", "destination": "/papers", "permanent": true },
+    { "source": "/paper.html", "destination": "/paper", "permanent": true },
+    { "source": "/courses.html", "destination": "/courses", "permanent": true }
+  ]
 }

@@ -799,7 +799,7 @@
 
             const syncSound = () => {
                 const on = SOUND.isEnabled();
-                soundBtn.textContent = on ? "🔊" : "🔇";
+                soundBtn.dataset.muted = on ? "false" : "true";
                 soundBtn.setAttribute("aria-label", on ? "Mute sound effects" : "Enable sound effects");
                 soundBtn.title = on ? "Mute audio" : "Enable audio";
                 soundBtn.classList.toggle("muted", !on);
