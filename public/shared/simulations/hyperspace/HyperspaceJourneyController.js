@@ -31,11 +31,9 @@
 
     var HUB_SECTION_IDS = [
         "intro",
-        "domain-math",
-        "domain-physics",
-        "domain-datascience",
-        "domain-quant",
-        "domain-cs",
+        "projects",
+        "domains",
+        "papers-courses",
         "about-contact"
     ];
 

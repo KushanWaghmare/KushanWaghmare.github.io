@@ -1,5 +1,15 @@
 ---
+import fs from "node:fs";
 import "../styles/style.css";
+
+const dataCode = fs.readFileSync("public/shared/data.js", "utf8");
+const SITE = new Function(dataCode + "\nreturn SITE;")();
+const flagshipIds = ["stat-arb", "nbody-leapfrog", "ku-lang", "spectral-clustering"];
+const flagshipProjects = flagshipIds
+  .map((id) => SITE.projects.find((p) => p.id === id))
+  .filter(Boolean);
+const domainEntries = Object.entries(SITE.domains);
+const topPapers = SITE.papers.slice(0, 3);
 ---
 <!doctype html>
 <html lang="en-GB" data-domain="hub" data-page="hub" data-theme="dark" data-font="space">
@@ -80,139 +90,134 @@ import "../styles/style.css";
         <button class="sound-btn" type="button" aria-label="Mute sound effects" title="Mute audio"><svg class="sound-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path class="sound-waves" d="M15.54 8.46a5 5 0 0 1 0 7.07"/><path class="sound-mute-slash" d="M22 9l-6 6M16 9l6 6"/></svg></button>
     </nav>
 </header>
-    <main is:raw id="main">
+    <main id="main">
         <section class="snap-section hero" id="intro" data-domain="hub" data-sim="hub:intro" data-enter="zoom" style="--a:var(--rgb-hub)">
             <div class="snap-inner">
                 <h1 data-hero>Kushan<br>Waghmare</h1>
+                <p class="lead" data-hero>Data Science &amp; Quantitative Finance @ IIT Madras</p>
+                <div class="home-hero-actions" data-hero>
+                    <a href="#projects" class="snap-cta-btn glass" style="--a:var(--rgb-hub)">
+                        <span>View Projects</span>
+                        <span class="arr">→</span>
+                    </a>
+                    <!-- shortcut: drop cv.pdf into public/cv.pdf when ready -->
+                    <a href="/cv.pdf" class="pill" download>Download CV</a>
+                </div>
             </div>
             <div class="sim-tag" aria-hidden="true">Laniakea Supercluster · 10¹⁷ M☉ · cosmic velocity streamlines · Great Attractor gravitational basin · red dot: Milky Way</div>
-            <a class="snap-cue" href="#domain-math">Scroll to explore domains</a>
+            <a class="snap-cue" href="#projects">Scroll to selected projects</a>
         </section>
 
-        
-        <section class="snap-section domain-snap" id="domain-math" data-domain="math" data-sim="hub:domain-math" data-enter="right" style="--a:var(--rgb-math)">
+        <section class="snap-section home-clean" id="projects" data-domain="hub" style="--a:var(--rgb-hub)">
             <div class="snap-inner">
-                <h2 class="snap-title" data-reveal>Mathematics</h2>
-                <p class="lead snap-lead" data-reveal>Topology, differential geometry and analysis: the surfaces and spectra behind the models on the rest of this site.</p>
-                <div class="hero-eq glass snap-eq" data-reveal><div class="eq-body">$$z_1^5 + z_2^5 = 1,\qquad z_1, z_2 \in \mathbb C$$</div></div>
-                <div class="snap-actions" data-reveal>
-                    <a href="math.html" class="snap-cta-btn glass" style="--a:var(--rgb-math)">
-                        <span>Explore Mathematics Section</span>
-                        <span class="arr">→</span>
-                    </a>
+                <div class="home-head" data-reveal>
+                    <h2>Selected Projects</h2>
+                    <a href="/project" class="pill">All projects →</a>
+                </div>
+                <div class="home-grid" data-reveal>
+                    {flagshipProjects.map((p) => (
+                        <a href={`/project?id=${p.id}`} class="home-card" style={`--a:var(--rgb-${p.domain})`}>
+                            <span class="home-card-kicker">{SITE.domains[p.domain]?.short ?? p.domain}</span>
+                            <h3>{p.title}</h3>
+                            <p>{p.summary}</p>
+                            <div class="tags">
+                                {(p.tags ?? []).slice(0, 3).map((tag) => (
+                                    <span class="tag">{tag}</span>
+                                ))}
+                            </div>
+                            <span class="home-card-cue">View project →</span>
+                        </a>
+                    ))}
                 </div>
             </div>
-            <div class="sim-tag" aria-hidden="true">Conformal Map · ζ(½ + 14.1347i) = 0 · Click for 3D analysis</div>
-            <a class="snap-cue" href="#domain-physics">Next: Physics</a>
         </section>
-        <section class="snap-section domain-snap" id="domain-physics" data-domain="physics" data-sim="hub:domain-physics" data-enter="left" style="--a:var(--rgb-physics)">
+
+        <section class="snap-section home-clean" id="domains" data-domain="hub" style="--a:var(--rgb-hub)">
             <div class="snap-inner">
-                <h2 class="snap-title" data-reveal>Physics</h2>
-                <p class="lead snap-lead" data-reveal>Classical and quantum mechanics as computation: symplectic integrators, gravitating systems and wave equations.</p>
-                <div class="hero-eq glass snap-eq" data-reveal><div class="eq-body">$$\begin{aligned} ds^2 &= -\left(1 - \frac{2Mr}{\rho^2}\right)dt^2 - \frac{4M\,a\,r\,\sin^2\theta}{\rho^2}\,dt\,d\phi \\ &\quad + \frac{\rho^2}{\Delta}dr^2 + \rho^2 d\theta^2 + \frac{\Sigma\sin^2\theta}{\rho^2}d\phi^2 \end{aligned}$$</div><div class="eq-caption">$$\Sigma = (r^2+a^2)^2 - a^2\Delta\sin^2\theta,\quad \Delta = r^2 - 2Mr + a^2,\quad \rho^2 = r^2 + a^2\cos^2\theta$$</div></div>
-                <div class="snap-actions" data-reveal>
-                    <a href="physics.html" class="snap-cta-btn glass" style="--a:var(--rgb-physics)">
-                        <span>Explore Physics Section</span>
-                        <span class="arr">→</span>
-                    </a>
+                <div class="home-head" data-reveal>
+                    <h2>Domains &amp; Research Areas</h2>
+                </div>
+                <div class="home-domain-list" data-reveal>
+                    {domainEntries.map(([key, d]) => (
+                        <a href={`/${key}`} class="home-domain-row" style={`--a:var(--rgb-${key})`}>
+                            <span class="home-domain-name">{d.name}</span>
+                            <span class="home-domain-blurb">{d.blurb}</span>
+                            <span class="home-domain-cue">Explore {d.short} →</span>
+                        </a>
+                    ))}
                 </div>
             </div>
-            <div class="sim-tag" aria-hidden="true">Kerr null geodesics (a = 0.95) · Boyer–Lindquist RK4 ray tracer · Novikov–Thorne thin disk · Doppler beaming g⁴ · photon ring · cursor tilts inclination</div>
-            <a class="snap-cue" href="#domain-datascience">Next: Data Science</a>
         </section>
-        <section class="snap-section domain-snap" id="domain-datascience" data-domain="datascience" data-sim="hub:domain-datascience" data-enter="bottom" style="--a:var(--rgb-datascience)">
+
+        <section class="snap-section home-clean" id="papers-courses" data-domain="papers" style="--a:var(--rgb-papers)">
             <div class="snap-inner">
-                <h2 class="snap-title" data-reveal>Data Science</h2>
-                <p class="lead snap-lead" data-reveal>Statistical learning, agent-based modelling and non-convex optimisation: emergent collective behaviour, opinion dynamics, and complex stochastic systems.</p>
-                <div class="hero-eq glass snap-eq" data-reveal><div class="eq-body">$$d\mathbf x = \Big[\mathbf f(\mathbf x, t) - g(t)^2\,\nabla_{\mathbf x}\log p_t(\mathbf x)\Big]dt + g(t)\,d\bar{\mathbf w}$$</div></div>
-                <div class="snap-actions" data-reveal>
-                    <a href="datascience.html" class="snap-cta-btn glass" style="--a:var(--rgb-datascience)">
-                        <span>Explore Data Science Section</span>
-                        <span class="arr">→</span>
-                    </a>
+                <div class="two-col">
+                    <div data-reveal>
+                        <div class="home-head">
+                            <h2>Research Papers</h2>
+                        </div>
+                        <div class="home-list">
+                            {topPapers.map((p) => (
+                                <a href={`/paper?p=${p.id}`} class="home-list-item">
+                                    <strong>{p.title}</strong>
+                                    <span>{p.venue}</span>
+                                </a>
+                            ))}
+                        </div>
+                        <a href="/papers" class="pill">All papers →</a>
+                    </div>
+                    <div data-reveal>
+                        <div class="home-head">
+                            <h2>Coursework &amp; Education</h2>
+                        </div>
+                        <div class="edu home-list">
+                            <a href="/courses" class="edu-link home-list-item"><strong>Indian Institute of Technology Madras</strong><span>Bachelor of Science in Data Science · 2023 – 2027</span><span class="edu-cue">Coursework &amp; Syllabi →</span></a>
+                            <a href="/courses" class="edu-link home-list-item"><strong>Vidya Bharati Mahavidyalaya</strong><span>Bachelor of Science in Physics · 2025 – 2028</span><span class="edu-cue">Coursework &amp; Syllabi →</span></a>
+                        </div>
+                        <a href="/courses" class="pill">Full syllabus →</a>
+                    </div>
                 </div>
             </div>
-            <div class="sim-tag" aria-hidden="true">Reverse-time SDE · closed-form Gaussian-mixture score · 65k GPU particles · click re-noises · press 'M' to toggle ODE</div>
-            <a class="snap-cue" href="#domain-quant">Next: Quant Finance</a>
-        </section>
-        <section class="snap-section domain-snap" id="domain-quant" data-domain="quant" data-sim="hub:domain-quant" data-enter="top" style="--a:var(--rgb-quant)">
-            <div class="snap-inner">
-                <h2 class="snap-title" data-reveal>Quant Finance</h2>
-                <p class="lead snap-lead" data-reveal>Stochastic calculus applied to markets: derivative pricing, the Greeks and mean-reversion strategies.</p>
-                <div class="hero-eq glass snap-eq" data-reveal><div class="eq-body">$$C = S_1 N(d_1) - S_2 N(d_2),\qquad \sigma^2 = \sigma_1^2 + \sigma_2^2 - 2\rho\sigma_1\sigma_2$$</div></div>
-                <div class="snap-actions" data-reveal>
-                    <a href="quant.html" class="snap-cta-btn glass" style="--a:var(--rgb-quant)">
-                        <span>Explore Quant Finance Section</span>
-                        <span class="arr">→</span>
-                    </a>
-                </div>
-            </div>
-            <div class="sim-tag" aria-hidden="true">Exchange option on two assets · Bivariate lattice (n = 32 · 12,529 nodes) · Lattice: 12.18 · Margrabe exact: 12.18 (error 0.00%) · ρ = 0.30 · click: double steps</div>
-            <a class="snap-cue" href="#domain-cs">Next: Computer Science</a>
-        </section>
-        <section class="snap-section domain-snap" id="domain-cs" data-domain="cs" data-sim="hub:domain-cs" data-enter="right" style="--a:var(--rgb-cs)">
-            <div class="snap-inner">
-                <h2 class="snap-title" data-reveal>Computer Science</h2>
-                <p class="lead snap-lead" data-reveal>Compilers, machine architecture and quantum state evolution — from grammars, SSA form and TTL gates to Grover search and Shor period finding.</p>
-                <div class="hero-eq glass snap-eq" data-reveal><div class="eq-body">$$|\psi_{k+1}\rangle = (2|\psi\rangle\langle\psi| - \hat I)\,\hat O\,|\psi_k\rangle,\qquad \hat O = \hat I - 2|\omega\rangle\langle\omega|$$</div></div>
-                <div class="snap-actions" data-reveal>
-                    <a href="cs.html" class="snap-cta-btn glass" style="--a:var(--rgb-cs)">
-                        <span>Explore Computer Science Section</span>
-                        <span class="arr">→</span>
-                    </a>
-                </div>
-            </div>
-            <div class="sim-tag" aria-hidden="true">Grover search · 8 simulated qubits (exact classical simulation, not a quantum device) · N = 256 · optimal k = 12 · Shor period finding (N = 15, a = 7)</div>
-            <a class="snap-cue" href="#about-contact">Next: About &amp; Contact</a>
         </section>
 
         <section class="snap-section about-contact-section" id="about-contact" data-domain="contact" data-sim="hub:contact" data-enter="top" style="--a:var(--rgb-contact)">
             <div class="snap-inner">
-                <div class="section-head" data-reveal><h2>About &amp; Profile</h2></div>
-                <div class="two-col">
-                    <div data-reveal>
-                        <p class="lead">I work where data science, quantitative finance and physics overlap: stochastic models for markets, symplectic integrators for mechanics, compilers and hardware for the machines that run them.</p>
-                        <div class="tags"><span class="tag">Python</span><span class="tag">C</span><span class="tag">Java</span><span class="tag">SQL</span><span class="tag">Machine Learning</span><span class="tag">Options Pricing</span><span class="tag">Statistical Arbitrage</span><span class="tag">LLVM</span><span class="tag">Pandas</span><span class="tag">Git</span></div>
+                <div class="section-head" data-reveal><h2>Contact &amp; Skills</h2></div>
+                <div class="tags" data-reveal><span class="tag">Python</span><span class="tag">C</span><span class="tag">Java</span><span class="tag">SQL</span><span class="tag">Machine Learning</span><span class="tag">Options Pricing</span><span class="tag">Statistical Arbitrage</span><span class="tag">LLVM</span><span class="tag">Pandas</span><span class="tag">Git</span></div>
+                <div class="contact-card glass" data-reveal>
+                    <div class="contact-header">
+                        <span class="contact-status"><span class="status-dot"></span> Open to quant, ML &amp; systems research</span>
+                        <h3 class="contact-title">Get in touch</h3>
+                        <p class="contact-lead">For research collaborations, quantitative modelling, or systems engineering roles, email directly or review my code and publications below.</p>
                     </div>
-                    <div class="edu" data-reveal>
-                        <a href="courses.html" class="glass edu-link"><strong>Indian Institute of Technology Madras</strong><span>Bachelor of Science in Data Science · 2023 – 2027</span><span class="edu-cue">Coursework &amp; Syllabi →</span></a>
-                        <a href="courses.html" class="glass edu-link"><strong>Vidya Bharati Mahavidyalaya</strong><span>Bachelor of Science in Physics · 2025 – 2028</span><span class="edu-cue">Coursework &amp; Syllabi →</span></a>
+                    <div class="contact-grid">
+                        <div class="contact-item">
+                            <span class="contact-label">Direct Email</span>
+                            <a href="mailto:kushanwaghmare@gmail.com" class="contact-value">kushanwaghmare@gmail.com</a>
+                            <button type="button" class="copy-btn pill" data-copy="kushanwaghmare@gmail.com" aria-label="Copy email address to clipboard">
+                                <span class="copy-icon">⎘</span> <span class="copy-text">Copy Email</span>
+                            </button>
+                        </div>
+                        <div class="contact-item">
+                            <span class="contact-label">Code Repositories</span>
+                            <a href="https://github.com/KushanWaghmare" target="_blank" rel="noopener" class="contact-value">github.com/KushanWaghmare</a>
+                            <a href="https://github.com/KushanWaghmare" target="_blank" rel="noopener" class="pill">View GitHub →</a>
+                        </div>
+                        <div class="contact-item">
+                            <span class="contact-label">Academic Identity</span>
+                            <a href="https://orcid.org/0009-0002-1842-8921" target="_blank" rel="noopener" class="contact-value">0009-0002-1842-8921</a>
+                            <a href="https://orcid.org/0009-0002-1842-8921" target="_blank" rel="noopener" class="pill">ORCID Record →</a>
+                        </div>
+                        <div class="contact-item">
+                            <span class="contact-label">Security &amp; Encryption</span>
+                            <span class="contact-value contact-value--mono">4A8F 2B10 9D17 38E4 C901 88A2</span>
+                            <span class="pill pill--muted">GPG Verified</span>
+                        </div>
                     </div>
-                </div>
-                
-        <div class="contact-card glass" data-reveal>
-            <div class="contact-header">
-                <span class="contact-status"><span class="status-dot"></span> Open to quant, ML &amp; systems research</span>
-                <h3 class="contact-title">Get in touch</h3>
-                <p class="contact-lead">For research collaborations, quantitative modelling, or systems engineering roles, email directly or review my code and publications below.</p>
-            </div>
-            <div class="contact-grid">
-                <div class="contact-item">
-                    <span class="contact-label">Direct Email</span>
-                    <a href="mailto:kushanwaghmare@gmail.com" class="contact-value">kushanwaghmare@gmail.com</a>
-                    <button type="button" class="copy-btn pill" data-copy="kushanwaghmare@gmail.com" aria-label="Copy email address to clipboard">
-                        <span class="copy-icon">⎘</span> <span class="copy-text">Copy Email</span>
-                    </button>
-                </div>
-                <div class="contact-item">
-                    <span class="contact-label">Code Repositories</span>
-                    <a href="https://github.com/KushanWaghmare" target="_blank" rel="noopener" class="contact-value">github.com/KushanWaghmare</a>
-                    <a href="https://github.com/KushanWaghmare" target="_blank" rel="noopener" class="pill">View GitHub →</a>
-                </div>
-                <div class="contact-item">
-                    <span class="contact-label">Academic Identity</span>
-                    <a href="https://orcid.org/0009-0002-1842-8921" target="_blank" rel="noopener" class="contact-value">0009-0002-1842-8921</a>
-                    <a href="https://orcid.org/0009-0002-1842-8921" target="_blank" rel="noopener" class="pill">ORCID Record →</a>
-                </div>
-                <div class="contact-item">
-                    <span class="contact-label">Security &amp; Encryption</span>
-                    <span class="contact-value contact-value--mono">4A8F 2B10 9D17 38E4 C901 88A2</span>
-                    <span class="pill pill--muted">GPG Verified</span>
+                    <div class="kw-footer-bar"><span>© Kushan Waghmare · Figure-8 Three-Body Stage</span><a href="#intro" class="pill kw-back-top">↑ Warp to Top</a></div>
                 </div>
             </div>
-            <div class="kw-footer-bar"><span>© Kushan Waghmare · Figure-8 Three-Body Stage</span><a href="#intro" class="pill kw-back-top">↑ Warp to Top</a></div>
-        </div>
-            </div>
-        </section></main>
+        </section>
+    </main>
 </body>
 </html>

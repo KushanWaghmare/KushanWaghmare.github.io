@@ -13,7 +13,6 @@
     "dev": "astro dev",
     "build": "astro build && node scripts/minify-dist.mjs",
     "preview": "astro preview",
-    "build:legacy": "node build-static.js",
     "test": "astro check || astro build"
   },
   "dependencies": {

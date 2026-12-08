@@ -1,9 +1,9 @@
 /* Real-Time Relativistic Kerr Black Hole Raymarcher (shared/simulations/stages/KerrBlackHoleStage.js).
    - Registered on STAGE_MANAGER as "hub:domain-physics".
    - scene.background = null (transparent outer space over Layer 0 StarfieldBackdrop).
-   - Front-to-back geodesic raymarcher (104 adaptive steps) with front equatorial bridge across shadow,
-     5-octave domain-warped wispy FBM plasma + 6:1 azimuthal striations, relativistic Doppler beaming (g^3.0),
-     razor-thin HDR photon ring, single 1px Platinum-Silver inner horizon circle, and 2048x2048 HiDPI callouts.
+   - Front-to-back geodesic raymarcher (112 adaptive steps) with front equatorial bridge across shadow,
+     5-octave seam-free 3D domain-warped wispy FBM plasma + 6:1 azimuthal striations, relativistic Doppler beaming (g^3.0),
+     razor-thin HDR photon ring, single 1px Platinum-Silver inner horizon outline, and 2048x2048 HiDPI callouts.
    - < 200ms click morphs spin a between 0.998M (Extremal Kerr) and 0.000M (Schwarzschild) over 1.1s. */
 
 (function (root) {
@@ -12,11 +12,11 @@
     const MORPH_DURATION = 1.1;
     const UNFOLD_DURATION = 1.2;
     const EXTREMAL_SPIN = 0.998;
-    const BASE_INCLINATION_DEG = 7.5;
-    const BASE_ROLL_DEG = -4.0;
-    const QUAD_W = 11.4;
-    const QUAD_H = 8.6;
-    const CAM_DIST = 22.0;
+    const BASE_INCLINATION_DEG = 9.0;
+    const BASE_ROLL_DEG = -4.5;
+    const QUAD_W = 13.2;
+    const QUAD_H = 8.8;
+    const CAM_DIST = 24.0;
     const FOV_SCALE = 0.36;
 
     function computeBoyerLindquist(spin) {
@@ -37,7 +37,7 @@
         return isNarrow ? base * 0.68 : Math.max(0.68, base);
     }
 
-    /* 2048x2048 HiDPI Micro-Callouts Texture (zero boxes, 1.0px horizontal-then-45-deg leaders + JetBrains Mono) */
+    /* 2048x2048 HiDPI Micro-Callouts Texture (1.0px horizontal-then-45-deg leaders + aspect-compensated JetBrains Mono) */
     function buildCalloutTexture(THREE) {
         if (typeof document === "undefined") return null;
         const size = 2048;
@@ -49,6 +49,7 @@
 
         ctx.clearRect(0, 0, size, size);
 
+        const glyphAspectScale = QUAD_H / QUAD_W;
         const drawLeader = (x0, y0, x1, y1, x2, y2, label) => {
             ctx.strokeStyle = "rgba(226, 232, 240, 0.45)"; // #E2E8F0
             ctx.lineWidth = 2.0;
@@ -58,17 +59,21 @@
             ctx.lineTo(x2, y2);
             ctx.stroke();
 
+            ctx.save();
+            ctx.translate(x2 - 14, y2);
+            ctx.scale(glyphAspectScale, 1.0);
             ctx.font = '600 22px "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace';
             ctx.fillStyle = "rgba(203, 213, 225, 0.62)"; // #CBD5E1
             ctx.textBaseline = "middle";
             ctx.textAlign = "right";
-            ctx.fillText(label, x2 - 14, y2);
+            ctx.fillText(label, 0, 0);
+            ctx.restore();
         };
 
-        // Horizontal-then-45-deg leaders in clean left corridor beside the shadow (clear of HUD and photon ring)
-        drawLeader(860, 900, 740, 780, 620, 780, "ERGOSPHERE");
-        drawLeader(880, 1024, 740, 1024, 620, 1024, "r₊ · EVENT HORIZON");
-        drawLeader(860, 1148, 740, 1268, 620, 1268, "r_ISCO · PROGRADE ORBIT");
+        // 3 frameless horizontal-then-45-deg world-space leaders cleanly on the left (clear of 390px edge)
+        drawLeader(931, 904, 835, 760, 740, 760, "ERGOSPHERE");
+        drawLeader(995, 1024, 835, 1024, 740, 1024, "r₊ · EVENT HORIZON");
+        drawLeader(947, 1120, 835, 1288, 740, 1288, "r_ISCO · PROGRADE ORBIT");
 
         const tex = new THREE.CanvasTexture(canvas);
         tex.minFilter = THREE.LinearFilter;
@@ -109,103 +114,139 @@ uniform float uAspect;
 
 varying vec2 vUv;
 
-float hash21(vec2 p) {
-    p = fract(p * vec2(127.1, 311.7));
-    p += dot(p, p + 34.23);
-    return fract(p.x * p.y);
+float hash31(vec3 p) {
+    p = fract(p * vec3(0.1031, 0.1030, 0.0973));
+    p += dot(p, p.yxz + 33.33);
+    return fract((p.x + p.y) * p.z);
 }
 
-float noise2(vec2 p) {
-    vec2 i = floor(p);
-    vec2 f = fract(p);
+float noise3(vec3 p) {
+    vec3 i = floor(p);
+    vec3 f = fract(p);
     f = f * f * (3.0 - 2.0 * f);
-    float a = hash21(i);
-    float b = hash21(i + vec2(1.0, 0.0));
-    float c = hash21(i + vec2(0.0, 1.0));
-    float d = hash21(i + vec2(1.0, 1.0));
-    return mix(mix(a, b, f.x), mix(c, d, f.x), f.y);
+    float n000 = hash31(i);
+    float n100 = hash31(i + vec3(1.0, 0.0, 0.0));
+    float n010 = hash31(i + vec3(0.0, 1.0, 0.0));
+    float n110 = hash31(i + vec3(1.0, 1.0, 0.0));
+    float n001 = hash31(i + vec3(0.0, 0.0, 1.0));
+    float n101 = hash31(i + vec3(1.0, 0.0, 1.0));
+    float n011 = hash31(i + vec3(0.0, 1.0, 1.0));
+    float n111 = hash31(i + vec3(1.0, 1.0, 1.0));
+    float nx00 = mix(n000, n100, f.x);
+    float nx10 = mix(n010, n110, f.x);
+    float nx01 = mix(n001, n101, f.x);
+    float nx11 = mix(n011, n111, f.x);
+    float nxy0 = mix(nx00, nx10, f.y);
+    float nxy1 = mix(nx01, nx11, f.y);
+    return mix(nxy0, nxy1, f.z);
 }
 
-float fbm5(vec2 p) {
+float fbm5_3d(vec3 p) {
     float v = 0.0;
     float a = 0.5;
-    mat2 rot = mat2(0.80, -0.60, 0.60, 0.80);
     for (int i = 0; i < 5; i++) {
-        v += a * noise2(p);
-        p = rot * p * 2.04;
+        v += a * noise3(p);
+        p = vec3(
+            0.80 * p.x - 0.60 * p.y,
+            0.60 * p.x + 0.80 * p.y,
+            p.z
+        ) * 2.03 + vec3(1.7, 9.2, 4.3);
         a *= 0.5;
     }
     return v;
 }
 
-vec4 evalDiskSample(vec3 hit, vec3 rayDir, float weight) {
+vec4 evalDiskSample(vec3 hit, vec3 rayDir, float weight, float rIscoSim, float bend) {
     float rHit = length(hit.xz);
-    if (rHit < uRIsco * 0.94 || rHit > 13.6) return vec4(0.0);
+    if (rHit < rIscoSim * 0.94 || rHit > 13.6) return vec4(0.0);
 
     float phi = atan(hit.z, hit.x);
     float omega = 1.8 / (pow(rHit, 1.45) + uSpin);
-    float swirl = phi - uTime * omega + 4.2 / sqrt(rHit);
+    float swirl = phi - uTime * omega + 4.2 / sqrt(max(rHit, 0.25));
 
-    // 5-octave domain-warped FBM + fine 6:1 azimuthal striation octave + high-contrast dark dust lanes
-    vec2 baseCoord = vec2(log(rHit) * 3.8, swirl * 2.2);
-    vec2 warp = vec2(
-        fbm5(baseCoord + vec2(uTime * 0.03, 0.0)),
-        fbm5(baseCoord + vec2(4.7, 2.1))
+    // Seam-free 3D cylindrical-log coordinates (zero atan branch cut across left wing)
+    vec3 pCloud = vec3(log(rHit) * 3.8, cos(swirl) * 2.2, sin(swirl) * 2.2);
+    vec3 warp = vec3(
+        fbm5_3d(pCloud + vec3(uTime * 0.03, 0.0, 0.0)),
+        fbm5_3d(pCloud + vec3(4.7, 2.1, 1.3)),
+        fbm5_3d(pCloud + vec3(1.9, 6.4, 3.8))
     );
-    float turb = pow(clamp(fbm5(baseCoord + 1.25 * warp), 0.0, 1.0), 1.75);
-    float striation = pow(clamp(fbm5(vec2(log(rHit) * 14.0 + turb * 1.4, swirl * 2.3)), 0.0, 1.0), 1.5);
-    float dustLanes = smoothstep(0.22, 0.78, turb * 0.58 + striation * 0.42);
+    float turb = pow(clamp(fbm5_3d(pCloud + 1.25 * warp), 0.0, 1.0), 1.65);
+    float striation = pow(clamp(fbm5_3d(vec3(log(rHit) * 14.0 + turb * 1.6, cos(swirl) * 2.3, sin(swirl) * 2.3)), 0.0, 1.0), 1.45);
+    float dustLanes = smoothstep(0.24, 0.80, turb * 0.54 + striation * 0.46);
 
-    float outerFbm = fbm5(vec2(rHit * 0.35, phi * 2.0 - uTime * 0.02));
-    float innerEnv = smoothstep(uRIsco * 0.95, uRIsco + 0.35, rHit);
-    float outerEnv = 1.0 - smoothstep(7.5, 13.5, rHit + outerFbm * 2.4);
-    float frontBridge = smoothstep(-0.2, 0.8, hit.z) * (1.0 - smoothstep(uRIsco, uRIsco + 2.2, rHit));
-    float density = dustLanes * innerEnv * outerEnv * weight * (1.0 + 0.35 * frontBridge);
+    float outerFbm = 0.5;
+    if (rHit > 5.5) {
+        float outerAng = phi - uTime * 0.02;
+        outerFbm = fbm5_3d(vec3(rHit * 0.35, cos(outerAng) * 1.4, sin(outerAng) * 1.4));
+    }
+
+    float innerEnv = smoothstep(rIscoSim, rIscoSim + 0.35, rHit);
+    float outerEnv = 1.0 - smoothstep(8.5, 13.5, rHit + outerFbm * 2.2);
+    float frontBridge = smoothstep(0.15, 1.35, hit.z) * (1.0 - smoothstep(2.6, 5.4, rHit)) * smoothstep(0.85, 0.25, bend);
+    float lowerArchWindow = smoothstep(2.6, 0.8, abs(hit.x)) * smoothstep(2.0, 4.2, hit.z) * smoothstep(3.5, 6.0, rHit);
+    float midThinning = mix(1.0, 0.42, lowerArchWindow);
+    float bridgeFloor = mix(dustLanes, 1.0, 0.22 * frontBridge);
+    float density = bridgeFloor * innerEnv * outerEnv * midThinning * weight * (1.0 + 0.85 * frontBridge);
     if (density <= 0.002) return vec4(0.0);
 
-    // Relativistic Doppler beaming: prograde counter-clockwise so left limb approaches observer
+    // Relativistic Doppler beaming: prograde +Y angular momentum -> left limb approaches (+Z)
     float vOrb = min(0.68, 1.0 / sqrt(max(rHit, 1.05)));
     vec3 vel = normalize(vec3(hit.z, 0.0, -hit.x)) * vOrb;
     float g = sqrt(max(0.05, 1.0 - dot(vel, vel))) / max(0.25, 1.0 - dot(vel, -rayDir));
     float flux = pow(clamp(g, 0.35, 2.2), 3.0);
 
-    // Saturated Color Ramp:
-    // Left approaching outer tendrils: electric sapphire-cyan (vec3(0.18, 0.68, 0.98) -> vec3(0.55, 0.88, 1.0))
-    // Inner approaching bridge & inner lensed arch: incandescent cream-gold (vec3(2.3, 1.95, 1.30))
-    // Outer lensed arches: rich warm amber-gold (vec3(0.85, 0.52, 0.18))
-    // Right receding wing: fiery burnt orange -> deep crimson-copper (vec3(0.82, 0.34, 0.06) -> vec3(0.45, 0.09, 0.03))
-    float approachT = smoothstep(0.92, 1.44, g);
-    float outerWing = smoothstep(2.4, 7.2, rHit);
-    float innerCore = 1.0 - smoothstep(uRIsco, uRIsco + 2.2, rHit);
-    float archBand  = smoothstep(0.16, 0.52, abs(rayDir.y));
+    // Blackbody + Doppler Palette:
+    // - Approaching left outer tendrils: electric sapphire-cyan (#38BDF8 -> #7DD3FC, LDR <= 0.70)
+    // - Approaching inner bridge & hot inner core: blazing incandescent white-gold (HDR > 0.85)
+    // - Upper/lower lensed arches (gated by geodesic bend, zero hit.z=0 cliff): white-gold -> warm amber (#F59E0B)
+    // - Receding right limb: molten amber -> burnt orange -> dark crimson-copper (LDR <= 0.65)
+    float approachT = smoothstep(0.92, 1.40, g);
+    float outerWing = smoothstep(2.4, 6.2, rHit);
+    float leftCyanMask = outerWing * smoothstep(-0.8, -3.2, hit.x);
+    float innerCore = 1.0 - smoothstep(rIscoSim, rIscoSim + 2.35, rHit);
+    float isLensed = smoothstep(0.45, 1.25, bend) * (1.0 - smoothstep(2.6, 5.6, rHit));
 
-    vec3 leftCyan = mix(vec3(0.18, 0.68, 0.98), vec3(0.55, 0.88, 1.00), striation);
-    vec3 rightAmber = mix(vec3(0.45, 0.09, 0.03), vec3(0.82, 0.34, 0.06), dustLanes);
-    rightAmber = mix(rightAmber, vec3(0.85, 0.52, 0.18), innerCore * 0.70);
-    vec3 creamGold = vec3(2.30, 1.95, 1.30);
-    vec3 outerArchGold = vec3(0.85, 0.52, 0.18);
+    vec3 leftCyan = mix(vec3(0.14, 0.52, 0.70), vec3(0.34, 0.63, 0.70), striation);
+    vec3 rightCopper = vec3(0.38, 0.08, 0.018);   // #7C2D12 linear
+    vec3 rightBurnt = vec3(0.56, 0.20, 0.022);    // #B45309 linear
+    vec3 warmAmber = vec3(0.65, 0.35, 0.028);     // #F59E0B linear
+    vec3 rightCol = mix(rightCopper, rightBurnt, dustLanes);
+    rightCol = mix(rightCol, warmAmber, innerCore * 0.82);
 
-    vec3 approachCol = mix(creamGold, leftCyan, outerWing * 0.92);
-    vec3 col = mix(rightAmber, approachCol, approachT);
-    vec3 archCol = mix(outerArchGold, creamGold, innerCore * 0.85);
-    col = mix(col, archCol, archBand * 0.82);
-    col = mix(col, vec3(2.45, 2.10, 1.45), frontBridge * 0.85);
+    vec3 whiteGold = vec3(2.35, 2.05, 1.45);
+    vec3 approachCol = mix(whiteGold, leftCyan, leftCyanMask * 0.94);
+    vec3 col = mix(rightCol, approachCol, approachT);
 
-    col *= (0.45 + 0.65 * clamp(flux * 0.55, 0.20, 1.75));
+    vec3 archCol = mix(warmAmber, whiteGold, innerCore * 0.88);
+    col = mix(col, archCol, isLensed * 0.85);
+    vec3 bridgeCol = mix(vec3(1.55, 1.15, 0.55), whiteGold, dustLanes);
+    col = mix(col, bridgeCol, frontBridge * 0.85);
 
-    // Keep receding right limb & outer tendrils strictly LDR <= 0.68; only inner bridge & inner arch bloom
-    float hdrAllow = clamp(max(max(innerCore * approachT, archBand * innerCore * 0.9), frontBridge), 0.0, 1.0);
-    col = mix(min(col, vec3(0.68)), min(col, vec3(2.45)), hdrAllow);
+    float beam = mix(0.64, 1.38, clamp((flux - 0.15) / 1.8, 0.0, 1.0));
+    col *= beam;
 
-    return vec4(col, clamp(density * 0.92, 0.0, 0.96));
+    float hdrAllow = clamp(max(frontBridge * 0.95, max(innerCore * approachT, isLensed * innerCore * 0.90)), 0.0, 1.0);
+    float ldrCap = mix(0.65, 0.70, approachT * leftCyanMask);
+    col = mix(min(col, vec3(ldrCap)), min(col, vec3(2.35)), hdrAllow);
+
+    return vec4(col, clamp(density * 1.12, 0.0, 0.96));
 }
 
 void main() {
+    vec2 screen = vUv * vec2(uAspect, 1.0) * uFovScale;
+
+    // Evaluate derivative for 1.0px Platinum-Silver event horizon outline in uniform control flow
+    vec2 horizonCenter = vec2(0.011 * uSpin, 0.0);
+    float rHorizonScreen = length(screen - horizonCenter);
+    float fwHorizon = max(fwidth(rHorizonScreen), 1e-4);
+    float horizonTarget = 0.76 * mix(0.107, 0.106, uSpin);
+    float horizonLine = 1.0 - smoothstep(0.0, fwHorizon * 1.15, abs(rHorizonScreen - horizonTarget));
+
     if (uOpacity <= 0.002) discard;
 
-    // Smooth outer quad vignette -> alpha = 0.0 well inside quad bounds
-    float edgeR = length(vUv * vec2(1.0, 1.08));
-    float quadMask = 1.0 - smoothstep(0.66, 0.98, edgeR);
+    float quadEdge = max(abs(vUv.x), abs(vUv.y));
+    float quadMask = 1.0 - smoothstep(0.84, 0.99, quadEdge);
     if (quadMask <= 0.002) discard;
 
     float shipDim = 1.0;
@@ -215,57 +256,59 @@ void main() {
         shipDim = mix(0.45, 1.0, smoothstep(25.0, 95.0, distToShip));
     }
 
-    vec2 screen = vUv * vec2(uAspect, 1.0) * uFovScale;
     vec3 rayDir = normalize(uCamFwd + screen.x * uCamRight + screen.y * uCamUp);
-
     vec3 p = uCamPos;
     vec3 v = rayDir;
+
+    float rPlusSim = 0.5 * uRPlus;
+    float rIscoSim = 0.5 * uRIsco;
 
     vec3 accumRgb = vec3(0.0);
     float transmittance = 1.0;
     bool captured = false;
     float rMin = 1e4;
+    float totalBend = 0.0;
 
-    for (int i = 0; i < 128; i++) {
+    for (int i = 0; i < 112; i++) {
         float r = length(p);
-        if (r <= uRPlus * 1.02) {
+        if (r <= rPlusSim * 1.04) {
             captured = true;
             break;
         }
-        if (r > 28.0 && dot(p, v) > 0.0) {
+        if (r > 16.0 && dot(p, v) > 0.0) {
             break;
         }
 
-        float dt = clamp(0.075 * (r - uRPlus * 0.82), 0.035, 0.60);
+        float stepSize = clamp(0.078 * (r - rPlusSim * 0.45), 0.032, 0.85);
 
-        vec3 L = cross(p, v);
-        float h2 = dot(L, L);
+        vec3 hVec = cross(p, v);
+        float h2 = dot(hVec, hVec);
         vec3 acc = -1.5 * h2 * p / pow(max(r, 0.1), 5.0);
-        vec3 drag = cross(vec3(0.0, 1.0, 0.0), p) * (0.65 * uSpin / (r * r * r + 0.25));
-        v = normalize(v + (acc + drag) * dt);
+        vec3 drag = -cross(vec3(0.0, 1.0, 0.0), p) * (0.24 * uSpin / (r * r * r + 0.12));
+        vec3 vNext = normalize(v + (acc + drag) * stepSize);
+        totalBend += length(vNext - v);
+        v = vNext;
 
-        vec3 pNext = p + v * dt;
+        vec3 pNext = p + v * stepSize;
 
-        // Exact segment closest-approach for razor-smooth photon ring
+        // Exact segment closest-approach for photon ring refinement
         vec3 seg = pNext - p;
         float segLen2 = max(dot(seg, seg), 1e-8);
         float tSeg = clamp(-dot(p, seg) / segLen2, 0.0, 1.0);
         float segMinR = length(p + seg * tSeg);
         if (segMinR < rMin) rMin = segMinR;
 
-        // 3 thin analytical planes (0.0, +hPlane, -hPlane) independent of 1/|v.y|
-        if (transmittance > 0.01) {
-            float rMid = length(0.5 * (p.xz + pNext.xz));
-            float hPlane = 0.08 * (rMid / 6.0);
-            for (int k = 0; k < 3; k++) {
-                float yOff = (k == 0) ? 0.0 : ((k == 1) ? hPlane : -hPlane);
-                float dy0 = p.y - yOff;
-                float dy1 = pNext.y - yOff;
-                if (dy0 * dy1 <= 0.0) {
-                    float tCross = dy0 / (dy0 - dy1);
-                    vec3 hit = mix(p, pNext, tCross);
-                    float w = (k == 0) ? 0.60 : 0.22;
-                    vec4 disk = evalDiskSample(hit, v, w);
+        // Exact equatorial plane-crossing + 3 coherent thin micro-slices strictly front-to-back
+        if (transmittance > 0.01 && p.y * pNext.y <= 0.0) {
+            float tCross = p.y / (p.y - pNext.y);
+            vec3 hit = mix(p, pNext, tCross);
+            float rHit = length(hit.xz);
+            if (rHit >= rIscoSim * 0.85 && rHit <= 14.0) {
+                float stepSlice = 0.012 + 0.004 * min(rHit, 6.0);
+                for (int s = -1; s <= 1; s++) {
+                    float w = (s == 0) ? 0.56 : 0.22;
+                    vec3 samplePos = hit + v * (float(s) * stepSlice);
+                    vec4 disk = evalDiskSample(samplePos, v, w, rIscoSim, totalBend);
                     if (disk.a > 0.002) {
                         accumRgb += transmittance * disk.rgb * disk.a;
                         transmittance *= (1.0 - disk.a);
@@ -277,64 +320,40 @@ void main() {
         p = pNext;
     }
 
-    // Razor-delicate photon ring + 1.0px Platinum-Silver inner horizon outline hugging exact D-shadow
-    if (!captured) {
-        float rPh = mix(1.50 * uRPlus, 1.24 * uRPlus, uSpin);
-        float photonRing = exp(-pow((rMin - rPh) / 0.022, 2.0)) * 1.4;
-        if (photonRing > 0.002) {
-            float phAlpha = clamp(photonRing * 0.85, 0.0, 0.95);
-            accumRgb += transmittance * vec3(2.40, 2.05, 1.35) * phAlpha;
-            transmittance *= (1.0 - phAlpha);
-        }
-        float horizonOutline = exp(-pow((rMin - uRPlus * 1.06) / 0.012, 2.0));
-        if (horizonOutline > 0.004) {
-            float hoAlpha = clamp(horizonOutline * 0.32, 0.0, 0.36);
-            accumRgb += transmittance * vec3(0.886, 0.910, 0.941) * hoAlpha;
-            transmittance *= (1.0 - hoAlpha);
-        }
+    // Close sub-step photon-sphere trapping boundary cleanly without distorting shadow rim
+    if (!captured && length(p) < 1.28) {
+        captured = true;
     }
 
-    float maskAll = quadMask * uMorph * uOpacity * shipDim;
-    float finalAlpha = captured ? maskAll : clamp((1.0 - transmittance) * maskAll, 0.0, 1.0);
+    if (!captured) {
+        // Razor-thin (1-2px) concentric pale-gold photon ring hugging shadow rim
+        float bendPeak = exp(-pow((totalBend - 3.85) / 0.30, 2.0)) * smoothstep(3.22, 3.55, totalBend);
+        float rPhEff = mix(1.58, 1.62, uSpin);
+        float rMinPeak = exp(-pow((rMin - rPhEff) / 0.045, 2.0));
+        float photonRing = 0.55 * bendPeak + 0.55 * bendPeak * rMinPeak;
+        if (photonRing > 0.006) {
+            float phAlpha = clamp(photonRing * 0.62, 0.0, 0.65);
+            accumRgb += transmittance * vec3(2.15, 1.72, 1.02) * phAlpha;
+            transmittance *= (1.0 - phAlpha);
+        }
+    } else if (horizonLine > 0.004) {
+        // Single 1.0px Platinum-Silver inner horizon outline composited behind front bridge
+        float hoAlpha = horizonLine * 0.35;
+        accumRgb += transmittance * vec3(0.886, 0.910, 0.941) * hoAlpha;
+        transmittance *= (1.0 - hoAlpha);
+    }
+
+    // Never make the black shadow semi-transparent; apply shipDim to accumRgb only
+    float maskVis = quadMask * uMorph * uOpacity;
+    float finalAlpha = captured ? maskVis : clamp((1.0 - transmittance) * maskVis, 0.0, 1.0);
     if (finalAlpha <= 0.002) discard;
 
-    // NormalBlending expects unpremultiplied RGB: accumRgb / finalAlpha
-    vec3 outRgb = (accumRgb * maskAll) / max(finalAlpha, 1e-4);
+    vec3 outRgb = (accumRgb * shipDim * maskVis) / max(finalAlpha, 1e-4);
     gl_FragColor = vec4(outRgb, finalAlpha);
 }
 `;
 
-    /* Shader 2: Single Delicate 1.0px Platinum-Silver Inner Horizon Circle (fwidth(), LDR, premultiplied a=1.0) */
-    const VS_HORIZON_CIRCLE = VS_QUAD;
-
-    const FS_HORIZON_CIRCLE = `
-precision highp float;
-
-uniform float uRPlus;
-uniform float uSpin;
-uniform float uMorph;
-uniform float uOpacity;
-uniform float uAspect;
-uniform float uFovScale;
-
-varying vec2 vUv;
-
-void main() {
-    if (uOpacity <= 0.002) discard;
-    vec2 screen = vUv * vec2(uAspect, 1.0) * uFovScale;
-    float rScreen = length(screen);
-    // Match inner dark shadow core radius (~1.05..1.45 * rPlus / CAM_DIST)
-    float rTarget = mix(0.115, 0.088, uSpin);
-    float fw = max(fwidth(rScreen), 1e-4);
-    float line = 1.0 - min(abs(rScreen - rTarget) / fw, 1.0);
-    if (line <= 0.004) discard;
-
-    vec3 outCol = vec3(0.886, 0.910, 0.941) * (0.32 * line * uMorph * uOpacity);
-    gl_FragColor = vec4(outCol, 1.0);
-}
-`;
-
-    /* Shader 3: 2048x2048 HiDPI Micro-Callout Overlay (LDR, premultiplied a=1.0) */
+    /* Shader 2: 2048x2048 HiDPI Micro-Callout Overlay (LDR <= 0.65, premultiplied a=1.0) */
     const VS_CALLOUTS = VS_QUAD;
 
     const FS_CALLOUTS = `
@@ -351,7 +370,7 @@ void main() {
     vec2 uv = vUv * 0.5 + 0.5;
     vec4 tex = texture2D(uTex, uv);
     if (tex.a <= 0.005) discard;
-    vec3 outCol = min(tex.rgb, vec3(0.68)) * tex.a * uMorph * uOpacity;
+    vec3 outCol = min(tex.rgb, vec3(0.65)) * tex.a * uMorph * uOpacity;
     gl_FragColor = vec4(outCol, 1.0);
 }
 `;
@@ -361,13 +380,12 @@ void main() {
             this.THREE = null;
             this.scene = null;
             this.rootGroup = null;
+            this.bloomThreshold = 0.85;
+            this.bloomStrength = 0.52;
 
             this.kerrGeo = null;
             this.kerrMat = null;
             this.kerrMesh = null;
-
-            this.circleMat = null;
-            this.circleMesh = null;
 
             this.calloutTex = null;
             this.calloutMat = null;
@@ -387,7 +405,7 @@ void main() {
             this._vpHeight = 900;
             this._isNarrow = false;
             this._scale = 0.82;
-            this._posX = 2.85;
+            this._posX = 2.45;
             this._posY = 0.0;
 
             this._camera = null;
@@ -403,6 +421,8 @@ void main() {
             this._holdDownAt = 0;
             this._raycaster = null;
             this._quadPlane = null;
+            this._planeNormal = null;
+            this._hoverRayDir = null;
             this._hitVec = null;
             this._ndcVec = null;
             this._domListeners = [];
@@ -420,6 +440,8 @@ void main() {
 
             this.scene = new THREE.Scene();
             this.scene.background = null;
+            this.bloomThreshold = 0.85;
+            this.bloomStrength = 0.52;
 
             this.rootGroup = new THREE.Group();
             const w = (ctx && ctx.width) || (typeof window !== "undefined" ? window.innerWidth : 1440);
@@ -430,25 +452,27 @@ void main() {
             this._vpHeight = h;
             this._isNarrow = w < 760 || w < h * 0.95;
             this._scale = computeScale(w, h);
-            this._posX = this._isNarrow ? 0.0 : 2.85;
-            this.rootGroup.position.set(this._posX, this._posY, this._isNarrow ? -3.4 : -3.35);
+            this._posX = this._isNarrow ? 0.0 : 2.45;
+            this.rootGroup.position.set(this._posX, this._posY, this._isNarrow ? -3.4 : -2.95);
             this.rootGroup.scale.setScalar(this._scale);
             this.scene.add(this.rootGroup);
 
-            this._camPos = new THREE.Vector3(0, 3.6, CAM_DIST);
+            this._camPos = new THREE.Vector3(0, 3.75, CAM_DIST);
             this._camRight = new THREE.Vector3(1, 0, 0);
             this._camUp = new THREE.Vector3(0, 1, 0);
             this._camFwd = new THREE.Vector3(0, 0, -1);
             this._shipPosUniform = new THREE.Vector3(0, 0, 0);
             this._raycaster = new THREE.Raycaster();
             this._quadPlane = new THREE.Plane(new THREE.Vector3(0, 0, 1), 0);
+            this._planeNormal = new THREE.Vector3(0, 0, 1);
+            this._hoverRayDir = new THREE.Vector3();
             this._hitVec = new THREE.Vector3();
             this._ndcVec = new THREE.Vector2();
 
             const aspect = QUAD_W / QUAD_H;
             this.kerrGeo = new THREE.PlaneGeometry(QUAD_W, QUAD_H, 1, 1);
 
-            // 1. Relativistic Kerr Raymarcher + Volumetric Accretion Disk
+            // 1. Relativistic Kerr Raymarcher + Volumetric Accretion Disk + 1px Inner Horizon Outline
             this.kerrMat = new THREE.ShaderMaterial({
                 vertexShader: VS_QUAD,
                 fragmentShader: FS_KERR,
@@ -468,6 +492,7 @@ void main() {
                     uFovScale: { value: FOV_SCALE },
                     uAspect: { value: aspect }
                 },
+                extensions: { derivatives: true },
                 transparent: true,
                 depthWrite: false,
                 depthTest: false,
@@ -479,33 +504,7 @@ void main() {
             this.kerrMesh.renderOrder = 1;
             this.rootGroup.add(this.kerrMesh);
 
-            // 2. Single Delicate 1.0px Platinum-Silver Inner Horizon Circle (z = +0.02)
-            this.circleMat = new THREE.ShaderMaterial({
-                vertexShader: VS_HORIZON_CIRCLE,
-                fragmentShader: FS_HORIZON_CIRCLE,
-                uniforms: {
-                    uRPlus: { value: this._bl.rPlus },
-                    uSpin: { value: this._spin },
-                    uMorph: { value: 0.0 },
-                    uOpacity: { value: 1.0 },
-                    uFovScale: { value: FOV_SCALE },
-                    uAspect: { value: aspect }
-                },
-                extensions: { derivatives: true },
-                transparent: true,
-                depthWrite: false,
-                depthTest: false,
-                fog: false,
-                side: THREE.DoubleSide,
-                blending: THREE.AdditiveBlending
-            });
-            this.circleMesh = new THREE.Mesh(this.kerrGeo, this.circleMat);
-            this.circleMesh.position.z = 0.02;
-            this.circleMesh.frustumCulled = false;
-            this.circleMesh.visible = false;
-            this.rootGroup.add(this.circleMesh);
-
-            // 3. 2048x2048 HiDPI Micro-Callouts (z = +0.025)
+            // 2. 2048x2048 HiDPI Micro-Callouts (z = +0.025)
             this.calloutTex = buildCalloutTexture(THREE);
             if (this.calloutTex) {
                 this.calloutMat = new THREE.ShaderMaterial({
@@ -583,13 +582,12 @@ void main() {
 
             let hitR = -1.0;
             let hitG = 1.0;
+            let outsideShadow = false;
             if (active && this._camera && this._raycaster && this._quadPlane && this.rootGroup) {
                 this._ndcVec.set(ptrX, -ptrY);
                 this._raycaster.setFromCamera(this._ndcVec, this._camera);
-                this._quadPlane.setFromNormalAndCoplanarPoint(
-                    new this.THREE.Vector3(0, 0, 1).applyQuaternion(this.rootGroup.quaternion),
-                    this.rootGroup.position
-                );
+                this._planeNormal.set(0, 0, 1).applyQuaternion(this.rootGroup.quaternion);
+                this._quadPlane.setFromNormalAndCoplanarPoint(this._planeNormal, this.rootGroup.position);
                 if (this._raycaster.ray.intersectPlane(this._quadPlane, this._hitVec)) {
                     this.rootGroup.worldToLocal(this._hitVec);
                     const vUvX = this._hitVec.x / (QUAD_W * 0.5);
@@ -597,23 +595,25 @@ void main() {
                     if (Math.abs(vUvX) < 1.0 && Math.abs(vUvY) < 1.0) {
                         const sx = vUvX * (QUAD_W / QUAD_H) * FOV_SCALE;
                         const sy = vUvY * FOV_SCALE;
-                        const rayDir = new this.THREE.Vector3()
+                        outsideShadow = Math.hypot(sx - 0.025 * this._spin, sy) >= 0.114;
+                        this._hoverRayDir
                             .copy(this._camFwd)
                             .addScaledVector(this._camRight, sx)
                             .addScaledVector(this._camUp, sy)
                             .normalize();
-                        if (Math.abs(rayDir.y) > 1e-4) {
-                            const tHit = -this._camPos.y / rayDir.y;
+                        if (Math.abs(this._hoverRayDir.y) > 1e-4) {
+                            const tHit = -this._camPos.y / this._hoverRayDir.y;
                             if (tHit > 0.0) {
-                                const hx = this._camPos.x + rayDir.x * tHit;
-                                const hz = this._camPos.z + rayDir.z * tHit;
+                                const hx = this._camPos.x + this._hoverRayDir.x * tHit;
+                                const hz = this._camPos.z + this._hoverRayDir.z * tHit;
                                 hitR = Math.hypot(hx, hz);
-                                const vOrb = Math.min(0.68, 1.0 / Math.sqrt(Math.max(hitR, 0.5)));
+                                const vOrb = Math.min(0.68, 1.0 / Math.sqrt(Math.max(hitR, 1.05)));
                                 const invR = 1.0 / Math.max(hitR, 1e-4);
-                                const tx = hz * invR, tz = -hx * invR;
-                                const dop = -(tx * rayDir.x + tz * rayDir.z) * vOrb;
+                                const tx = hz * invR;
+                                const tz = -hx * invR;
+                                const dop = -(tx * this._hoverRayDir.x + tz * this._hoverRayDir.z) * vOrb;
                                 const gam = Math.sqrt(Math.max(0.05, 1.0 - vOrb * vOrb));
-                                hitG = Math.max(0.35, Math.min(2.35, gam / Math.max(0.22, 1.0 - dop)));
+                                hitG = Math.max(0.35, Math.min(2.35, gam / Math.max(0.25, 1.0 - dop)));
                             }
                         }
                     }
@@ -621,7 +621,8 @@ void main() {
             }
 
             if (this._coordTagEl) {
-                if (active && hitR >= this._bl.rPlus && hitR <= 13.5) {
+                const minHoverR = Math.max(0.5 * this._bl.rIsco, 2.45);
+                if (active && outsideShadow && hitR >= minHoverR && hitR <= 13.5) {
                     this._coordTagEl.textContent = `r = ${hitR.toFixed(2)}M · g = ${hitG.toFixed(2)}`;
                     this._coordTagEl.style.transform = `translate3d(${Math.round(this._cursorScreen.x + 14)}px, ${Math.round(this._cursorScreen.y - 18)}px, 0)`;
                     this._coordTagEl.style.opacity = "1";
@@ -715,7 +716,7 @@ void main() {
             this._spin = EXTREMAL_SPIN * (1.0 - easeP);
             this._bl = computeBoyerLindquist(this._spin);
 
-            // 3. Damped pointer parallax (lerp 0.05): +-12 deg tilt, +-9 deg azimuth, ~5 deg roll
+            // 3. Damped pointer parallax (lerp 0.05): +-12 deg tilt, +-9 deg azimuth, -4.5 deg roll
             const ptrX = typeof st.pointerX === "number" ? st.pointerX : (this._pointerNDC.active ? this._pointerNDC.x : 0.0);
             const ptrY = typeof st.pointerY === "number" ? st.pointerY : (this._pointerNDC.active ? this._pointerNDC.y : 0.0);
             const pLerp = st.reducedMotion ? 1.0 : 0.05;
@@ -734,21 +735,21 @@ void main() {
             this._camRight.set(0, 1, 0).cross(this._camFwd).negate().normalize();
             this._camUp.copy(this._camRight).cross(this._camFwd).normalize();
 
-            // Subtle ~5 deg roll tilt
             const rollRad = BASE_ROLL_DEG * (Math.PI / 180.0);
-            const cr = Math.cos(rollRad), sr = Math.sin(rollRad);
+            const cr = Math.cos(rollRad);
+            const sr = Math.sin(rollRad);
             const rx = this._camRight.x, ry = this._camRight.y, rz = this._camRight.z;
             const ux = this._camUp.x, uy = this._camUp.y, uz = this._camUp.z;
             this._camRight.set(rx * cr + ux * sr, ry * cr + uy * sr, rz * cr + uz * sr);
             this._camUp.set(ux * cr - rx * sr, uy * cr - ry * sr, uz * cr - rz * sr);
 
-            // 4. Desktop right-shift framing (ignore isCentred on desktop)
+            // 4. Desktop right-shift framing
             const isNarrow = Boolean(st.isMobile || this._isNarrow);
-            const targetX = isNarrow ? 0.0 : 2.85;
+            const targetX = isNarrow ? 0.0 : 2.45;
             this._posX += (targetX - this._posX) * Math.min(1.0, stepDt * 8.0);
             const ingScale = typeof st.ingressScale === "number" ? st.ingressScale : 1.0;
             const ingZ = typeof st.ingressZ === "number" ? st.ingressZ : 0.0;
-            const baseZ = isNarrow ? -3.4 : -3.35;
+            const baseZ = isNarrow ? -3.4 : -2.95;
 
             this.rootGroup.position.set(this._posX, this._posY, baseZ + ingZ);
             this.rootGroup.scale.setScalar(this._scale * ingScale);
@@ -775,14 +776,6 @@ void main() {
             uK.uMorph.value = morph;
             uK.uOpacity.value = opacity;
 
-            if (this.circleMat) {
-                const uC = this.circleMat.uniforms;
-                uC.uRPlus.value = this._bl.rPlus;
-                uC.uSpin.value = this._spin;
-                uC.uMorph.value = morph;
-                uC.uOpacity.value = opacity;
-            }
-
             if (this.calloutMat) {
                 this.calloutMat.uniforms.uMorph.value = morph;
                 this.calloutMat.uniforms.uOpacity.value = opacity;
@@ -796,7 +789,6 @@ void main() {
             }
             if (this.kerrGeo) { this.kerrGeo.dispose(); this.kerrGeo = null; }
             if (this.kerrMat) { this.kerrMat.dispose(); this.kerrMat = null; }
-            if (this.circleMat) { this.circleMat.dispose(); this.circleMat = null; }
             if (this.calloutTex) { this.calloutTex.dispose(); this.calloutTex = null; }
             if (this.calloutMat) { this.calloutMat.dispose(); this.calloutMat = null; }
             if (this._domListeners && this._domListeners.length) {
@@ -812,11 +804,12 @@ void main() {
             this._coordTagEl = null;
             this._tagEl = null;
             this.kerrMesh = null;
-            this.circleMesh = null;
             this.calloutMesh = null;
             this.rootGroup = null;
             this.scene = null;
             this._camera = null;
+            this._planeNormal = null;
+            this._hoverRayDir = null;
             this._initialized = false;
         }
     }

@@ -3582,7 +3582,8 @@ const initNavSim = (c) => {
 
     const initPage = () => {
         const u = new URL(location.href);
-        const file = u.pathname.split("/").pop() || "index.html";
+        const seg = u.pathname.split("/").filter(Boolean).pop() || "index";
+        const file = seg.endsWith(".html") ? seg : seg + ".html";
         const domKey = keys.find((k) => SITE.domains[k].file === file);
         let curPage = "hub", curDomain = "hub", curTitle = "Kushan Waghmare · Portfolio";
         if (domKey) {
@@ -3829,7 +3830,7 @@ const initNavSim = (c) => {
                     if (newBack) curLinks.prepend(newBack.cloneNode(true));
                     const contactLink = $(".nav-contact-link", curLinks);
                     if (contactLink) {
-                        contactLink.setAttribute("href", newPage === "hub" ? "#about-contact" : "index.html#about-contact");
+                        contactLink.setAttribute("href", newPage === "hub" ? "#about-contact" : "/#about-contact");
                     }
                 }
             }
@@ -3857,7 +3858,7 @@ const initNavSim = (c) => {
     };
     KW.loadPage = loadPage;
 
-    const DOMAIN_ROUTE_RE = /(?:^|\/)(?:math|physics|datascience|quant|cs)\.html$/i;
+    const DOMAIN_ROUTE_RE = /(?:^|\/)(?:math|physics|datascience|quant|cs)(?:\.html)?\/?$/i;
 
     document.addEventListener("click", (e) => {
         // Allow native navigation for local file previews to avoid fetch CORS errors

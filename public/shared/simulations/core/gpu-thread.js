@@ -2283,6 +2283,11 @@
     const goToDimension = (targetIdx, targetLocaleIdx = 0, enterInside = false) => {
         const maxIdx = Math.max(0, formations.length - 1);
         const clampedTarget = clamp(targetIdx | 0, 0, maxIdx);
+        const hj = typeof window !== "undefined" ? window.hyperspaceJourney : null;
+        if (isHubPage() && hj && typeof hj.jumpToSection === "function") {
+            hj.jumpToSection(clampedTarget);
+            return;
+        }
         if (!isHubPage() && sections[clampedTarget]) {
             if (clampedTarget === currentIndex && !exploreMorph.active) return;
             const targetSec = sections[clampedTarget];
@@ -2342,6 +2347,11 @@
     const startTransition = (targetIdx) => {
         const maxIdx = Math.max(0, formations.length - 1);
         const clampedTarget = clamp(targetIdx | 0, 0, maxIdx);
+        const hj = typeof window !== "undefined" ? window.hyperspaceJourney : null;
+        if (isHubPage() && hj && typeof hj.jumpToSection === "function") {
+            hj.jumpToSection(clampedTarget);
+            return;
+        }
 
         if (!trans.active && clampedTarget === currentIndex) return;
         if (trans.active && clampedTarget === trans.toIndex) return;
