@@ -37,6 +37,71 @@
         return isNarrow ? base * 0.68 : Math.max(0.68, base);
     }
 
+    /* 256x256 Seamless Tileable Multi-Channel FBM Noise Texture (replaces per-pixel 3D FBM loops) */
+    function hash2D(ix, iy, seed) {
+        const n = Math.sin(ix * 127.1 + iy * 311.7 + seed * 74.7) * 43758.5453123;
+        return n - Math.floor(n);
+    }
+
+    function periodicValueNoise(u, v, period, seed) {
+        const x = u * period;
+        const y = v * period;
+        const ix0 = Math.floor(x) % period;
+        const iy0 = Math.floor(y) % period;
+        const ix1 = (ix0 + 1) % period;
+        const iy1 = (iy0 + 1) % period;
+        const fx = x - Math.floor(x);
+        const fy = y - Math.floor(y);
+        const ux = fx * fx * (3.0 - 2.0 * fx);
+        const uy = fy * fy * (3.0 - 2.0 * fy);
+        const a = hash2D(ix0, iy0, seed);
+        const b = hash2D(ix1, iy0, seed);
+        const c = hash2D(ix0, iy1, seed);
+        const d = hash2D(ix1, iy1, seed);
+        const nx0 = a + (b - a) * ux;
+        const nx1 = c + (d - c) * ux;
+        return nx0 + (nx1 - nx0) * uy;
+    }
+
+    function tileableFbm(u, v, basePeriod, octaves, seed) {
+        let sum = 0.0;
+        let amp = 0.5;
+        let norm = 0.0;
+        let p = basePeriod;
+        for (let o = 0; o < octaves; o++) {
+            sum += amp * periodicValueNoise(u, v, p, seed + o * 19.3);
+            norm += amp;
+            amp *= 0.5;
+            p *= 2;
+        }
+        return sum / norm;
+    }
+
+    function buildSeamlessNoiseTexture(THREE) {
+        const size = 256;
+        const data = new Uint8Array(size * size * 4);
+        const inv = 1.0 / size;
+        for (let y = 0; y < size; y++) {
+            const v = y * inv;
+            for (let x = 0; x < size; x++) {
+                const u = x * inv;
+                const idx = (y * size + x) * 4;
+                data[idx] = Math.round(tileableFbm(u, v, 6, 5, 1.0) * 255);
+                data[idx + 1] = Math.round(tileableFbm(u, v, 8, 5, 37.0) * 255);
+                data[idx + 2] = Math.round(tileableFbm(u, v, 10, 4, 73.0) * 255);
+                data[idx + 3] = Math.round(tileableFbm(u, v, 18, 4, 113.0) * 255);
+            }
+        }
+        const tex = new THREE.DataTexture(data, size, size, THREE.RGBAFormat);
+        tex.wrapS = THREE.RepeatWrapping;
+        tex.wrapT = THREE.RepeatWrapping;
+        tex.minFilter = THREE.LinearFilter;
+        tex.magFilter = THREE.LinearFilter;
+        tex.generateMipmaps = false;
+        tex.needsUpdate = true;
+        return tex;
+    }
+
     /* 2048x2048 HiDPI Micro-Callouts Texture (1.0px horizontal-then-45-deg leaders + aspect-compensated JetBrains Mono) */
     function buildCalloutTexture(THREE) {
         if (typeof document === "undefined") return null;
@@ -111,50 +176,9 @@ uniform vec3 uCamUp;
 uniform vec3 uCamFwd;
 uniform float uFovScale;
 uniform float uAspect;
+uniform sampler2D uNoiseTex;
 
 varying vec2 vUv;
-
-float hash31(vec3 p) {
-    p = fract(p * vec3(0.1031, 0.1030, 0.0973));
-    p += dot(p, p.yxz + 33.33);
-    return fract((p.x + p.y) * p.z);
-}
-
-float noise3(vec3 p) {
-    vec3 i = floor(p);
-    vec3 f = fract(p);
-    f = f * f * (3.0 - 2.0 * f);
-    float n000 = hash31(i);
-    float n100 = hash31(i + vec3(1.0, 0.0, 0.0));
-    float n010 = hash31(i + vec3(0.0, 1.0, 0.0));
-    float n110 = hash31(i + vec3(1.0, 1.0, 0.0));
-    float n001 = hash31(i + vec3(0.0, 0.0, 1.0));
-    float n101 = hash31(i + vec3(1.0, 0.0, 1.0));
-    float n011 = hash31(i + vec3(0.0, 1.0, 1.0));
-    float n111 = hash31(i + vec3(1.0, 1.0, 1.0));
-    float nx00 = mix(n000, n100, f.x);
-    float nx10 = mix(n010, n110, f.x);
-    float nx01 = mix(n001, n101, f.x);
-    float nx11 = mix(n011, n111, f.x);
-    float nxy0 = mix(nx00, nx10, f.y);
-    float nxy1 = mix(nx01, nx11, f.y);
-    return mix(nxy0, nxy1, f.z);
-}
-
-float fbm5_3d(vec3 p) {
-    float v = 0.0;
-    float a = 0.5;
-    for (int i = 0; i < 5; i++) {
-        v += a * noise3(p);
-        p = vec3(
-            0.80 * p.x - 0.60 * p.y,
-            0.60 * p.x + 0.80 * p.y,
-            p.z
-        ) * 2.03 + vec3(1.7, 9.2, 4.3);
-        a *= 0.5;
-    }
-    return v;
-}
 
 vec4 evalDiskSample(vec3 hit, vec3 rayDir, float weight, float rIscoSim, float bend) {
     float rHit = length(hit.xz);
@@ -164,21 +188,18 @@ vec4 evalDiskSample(vec3 hit, vec3 rayDir, float weight, float rIscoSim, float b
     float omega = 1.8 / (pow(rHit, 1.45) + uSpin);
     float swirl = phi - uTime * omega + 4.2 / sqrt(max(rHit, 0.25));
 
-    // Seam-free 3D cylindrical-log coordinates (zero atan branch cut across left wing)
-    vec3 pCloud = vec3(log(rHit) * 3.8, cos(swirl) * 2.2, sin(swirl) * 2.2);
-    vec3 warp = vec3(
-        fbm5_3d(pCloud + vec3(uTime * 0.03, 0.0, 0.0)),
-        fbm5_3d(pCloud + vec3(4.7, 2.1, 1.3)),
-        fbm5_3d(pCloud + vec3(1.9, 6.4, 3.8))
-    );
-    float turb = pow(clamp(fbm5_3d(pCloud + 1.25 * warp), 0.0, 1.0), 1.65);
-    float striation = pow(clamp(fbm5_3d(vec3(log(rHit) * 14.0 + turb * 1.6, cos(swirl) * 2.3, sin(swirl) * 2.3)), 0.0, 1.0), 1.45);
+    // Seam-free cylindrical-log coordinates sampled from tileable 256x256 RGBA FBM texture
+    vec2 uvCloud = vec2(log(rHit) * 0.42, swirl * 0.15915494309);
+    vec3 warpSample = texture2D(uNoiseTex, uvCloud + vec2(uTime * 0.004, 0.0)).rgb;
+    vec2 warpedUv = uvCloud + (warpSample.rg - 0.5) * 0.30;
+    float turb = pow(clamp(texture2D(uNoiseTex, warpedUv).r, 0.0, 1.0), 1.65);
+    float striation = pow(clamp(texture2D(uNoiseTex, vec2(uvCloud.x * 3.1 + turb * 0.22, uvCloud.y * 2.0)).a, 0.0, 1.0), 1.45);
     float dustLanes = smoothstep(0.24, 0.80, turb * 0.54 + striation * 0.46);
 
     float outerFbm = 0.5;
     if (rHit > 5.5) {
         float outerAng = phi - uTime * 0.02;
-        outerFbm = fbm5_3d(vec3(rHit * 0.35, cos(outerAng) * 1.4, sin(outerAng) * 1.4));
+        outerFbm = texture2D(uNoiseTex, vec2(rHit * 0.055, outerAng * 0.15915494309)).b;
     }
 
     float innerEnv = smoothstep(rIscoSim, rIscoSim + 0.35, rHit);
@@ -237,10 +258,10 @@ void main() {
     vec2 screen = vUv * vec2(uAspect, 1.0) * uFovScale;
 
     // Evaluate derivative for 1.0px Platinum-Silver event horizon outline in uniform control flow
-    vec2 horizonCenter = vec2(0.011 * uSpin, 0.0);
+    vec2 horizonCenter = vec2(0.025 * uSpin, 0.002 * uSpin);
     float rHorizonScreen = length(screen - horizonCenter);
     float fwHorizon = max(fwidth(rHorizonScreen), 1e-4);
-    float horizonTarget = 0.76 * mix(0.107, 0.106, uSpin);
+    float horizonTarget = 0.76 * mix(0.103, 0.1045, uSpin);
     float horizonLine = 1.0 - smoothstep(0.0, fwHorizon * 1.15, abs(rHorizonScreen - horizonTarget));
 
     if (uOpacity <= 0.002) discard;
@@ -269,7 +290,10 @@ void main() {
     float rMin = 1e4;
     float totalBend = 0.0;
 
-    for (int i = 0; i < 112; i++) {
+    for (int i = 0; i < 72; i++) {
+        if (transmittance <= 0.02) {
+            break;
+        }
         float r = length(p);
         if (r <= rPlusSim * 1.04) {
             captured = true;
@@ -279,7 +303,7 @@ void main() {
             break;
         }
 
-        float stepSize = clamp(0.078 * (r - rPlusSim * 0.45), 0.032, 0.85);
+        float stepSize = clamp(0.095 * (r - rPlusSim * 0.45), 0.042, 0.95);
 
         vec3 hVec = cross(p, v);
         float h2 = dot(hVec, hVec);
@@ -298,21 +322,16 @@ void main() {
         float segMinR = length(p + seg * tSeg);
         if (segMinR < rMin) rMin = segMinR;
 
-        // Exact equatorial plane-crossing + 3 coherent thin micro-slices strictly front-to-back
-        if (transmittance > 0.01 && p.y * pNext.y <= 0.0) {
+        // Exact equatorial plane-crossing sample (strictly front-to-back)
+        if (p.y * pNext.y <= 0.0) {
             float tCross = p.y / (p.y - pNext.y);
             vec3 hit = mix(p, pNext, tCross);
             float rHit = length(hit.xz);
             if (rHit >= rIscoSim * 0.85 && rHit <= 14.0) {
-                float stepSlice = 0.012 + 0.004 * min(rHit, 6.0);
-                for (int s = -1; s <= 1; s++) {
-                    float w = (s == 0) ? 0.56 : 0.22;
-                    vec3 samplePos = hit + v * (float(s) * stepSlice);
-                    vec4 disk = evalDiskSample(samplePos, v, w, rIscoSim, totalBend);
-                    if (disk.a > 0.002) {
-                        accumRgb += transmittance * disk.rgb * disk.a;
-                        transmittance *= (1.0 - disk.a);
-                    }
+                vec4 disk = evalDiskSample(hit, v, 0.92, rIscoSim, totalBend);
+                if (disk.a > 0.002) {
+                    accumRgb += transmittance * disk.rgb * disk.a;
+                    transmittance *= (1.0 - disk.a);
                 }
             }
         }
@@ -382,10 +401,12 @@ void main() {
             this.rootGroup = null;
             this.bloomThreshold = 0.85;
             this.bloomStrength = 0.52;
+            this.maxDpr = 1.25;
 
             this.kerrGeo = null;
             this.kerrMat = null;
             this.kerrMesh = null;
+            this.noiseTex = null;
 
             this.calloutTex = null;
             this.calloutMat = null;
@@ -428,6 +449,10 @@ void main() {
             this._domListeners = [];
             this._coordTagEl = null;
             this._tagEl = null;
+            this._eqVw = 0;
+            this._eqDw = 0;
+            this._screenCenterVec = null;
+            this._screenCenter = { x: 860, y: 450, radiusPx: 220 };
             this._initialized = false;
         }
 
@@ -471,6 +496,7 @@ void main() {
 
             const aspect = QUAD_W / QUAD_H;
             this.kerrGeo = new THREE.PlaneGeometry(QUAD_W, QUAD_H, 1, 1);
+            this.noiseTex = buildSeamlessNoiseTexture(THREE);
 
             // 1. Relativistic Kerr Raymarcher + Volumetric Accretion Disk + 1px Inner Horizon Outline
             this.kerrMat = new THREE.ShaderMaterial({
@@ -490,7 +516,8 @@ void main() {
                     uCamUp: { value: this._camUp },
                     uCamFwd: { value: this._camFwd },
                     uFovScale: { value: FOV_SCALE },
-                    uAspect: { value: aspect }
+                    uAspect: { value: aspect },
+                    uNoiseTex: { value: this.noiseTex }
                 },
                 extensions: { derivatives: true },
                 transparent: true,
@@ -622,7 +649,14 @@ void main() {
 
             if (this._coordTagEl) {
                 const minHoverR = Math.max(0.5 * this._bl.rIsco, 2.45);
-                if (active && outsideShadow && hitR >= minHoverR && hitR <= 13.5) {
+                let overUi = false;
+                const activeSim = typeof window !== "undefined" ? window.__ACTIVE_HUB_SIM__ : "";
+                const wrongSim = Boolean(activeSim && activeSim !== "hub:domain-physics");
+                if (active && typeof document !== "undefined" && document.elementFromPoint) {
+                    const hitEl = document.elementFromPoint(this._cursorScreen.x, this._cursorScreen.y);
+                    overUi = Boolean(hitEl && hitEl.closest && hitEl.closest("a, button, .home-card, .home-domain-row, .home-list-item, .contact-card, .kw-editorial-col, .home-head, .section-head, .tags, .kw-eq-hud, .nav"));
+                }
+                if (!wrongSim && !overUi && active && outsideShadow && hitR >= minHoverR && hitR <= 13.5) {
                     this._coordTagEl.textContent = `r = ${hitR.toFixed(2)}M · g = ${hitG.toFixed(2)}`;
                     this._coordTagEl.style.transform = `translate3d(${Math.round(this._cursorScreen.x + 14)}px, ${Math.round(this._cursorScreen.y - 18)}px, 0)`;
                     this._coordTagEl.style.opacity = "1";
@@ -630,6 +664,15 @@ void main() {
                     this._coordTagEl.style.opacity = "0";
                 }
             }
+        }
+
+        _isCleanHost() {
+            return (
+                typeof document !== "undefined" &&
+                document.documentElement &&
+                document.documentElement.dataset.page === "hub" &&
+                Boolean(document.querySelector('.home-clean[data-sim="hub:domain-physics"]'))
+            );
         }
 
         _syncSimTag() {
@@ -655,7 +698,12 @@ void main() {
                 rPlus: this._bl.rPlus,
                 rIsco: this._bl.rIsco,
                 rErgo: this._bl.rErgo,
-                inclinationDeg: BASE_INCLINATION_DEG + this._parallaxY * 12.0
+                inclinationDeg: BASE_INCLINATION_DEG + this._parallaxY * 12.0,
+                screenCenter: {
+                    x: this._screenCenter.x,
+                    y: this._screenCenter.y,
+                    radiusPx: this._screenCenter.radiusPx
+                }
             };
         }
 
@@ -696,7 +744,14 @@ void main() {
             const st = state || {};
             const stepDt = Math.min(0.05, Math.max(0.0, dt || 0.016));
             const motion = st.reducedMotion ? 0.2 : 1.0;
-            this._elapsedTime += stepDt * motion;
+            const eqObj = (typeof window !== "undefined") && window.__SECTION_EQ_MODE__;
+            const eqMode = (eqObj && eqObj.sim === "hub:domain-physics") ? (eqObj.mode || 0) : 0;
+            const eqK = Math.min(1.0, stepDt * 6.0);
+            this._eqDw += ((eqMode === 1 ? 1.0 : 0.0) - this._eqDw) * eqK;
+            this._eqVw += ((eqMode === 2 ? 1.0 : 0.0) - this._eqVw) * eqK;
+            const eqAlpha = Math.max(this._eqVw, this._eqDw);
+
+            this._elapsedTime += stepDt * motion * (1.0 + 1.25 * this._eqVw + 0.55 * this._eqDw);
 
             // 1. Opening fade-in
             if (this._unfoldElapsed < UNFOLD_DURATION) {
@@ -748,14 +803,31 @@ void main() {
             const targetX = isNarrow ? 0.0 : 2.45;
             this._posX += (targetX - this._posX) * Math.min(1.0, stepDt * 8.0);
             const ingScale = typeof st.ingressScale === "number" ? st.ingressScale : 1.0;
-            const ingZ = typeof st.ingressZ === "number" ? st.ingressZ : 0.0;
+            const rawIngZ = typeof st.ingressZ === "number" ? st.ingressZ : 0.0;
+            const ingZ = rawIngZ > 0.0 ? Math.min(rawIngZ, 5.2) : rawIngZ;
             const baseZ = isNarrow ? -3.4 : -2.95;
 
             this.rootGroup.position.set(this._posX, this._posY, baseZ + ingZ);
             this.rootGroup.scale.setScalar(this._scale * ingScale);
             this.rootGroup.updateMatrixWorld(true);
 
-            // 5. Spacecraft dimming halo + equatorial cursor hover
+            if (this._camera && this.THREE) {
+                if (!this._screenCenterVec) this._screenCenterVec = new this.THREE.Vector3();
+                const halfH = QUAD_H * 0.5;
+                const shadowLocalX = (0.025 * this._spin / FOV_SCALE) * halfH;
+                const shadowLocalY = (0.002 * this._spin / FOV_SCALE) * halfH;
+                this._screenCenterVec.set(shadowLocalX, shadowLocalY, 0.0).applyMatrix4(this.rootGroup.matrixWorld).project(this._camera);
+                const sx = (this._screenCenterVec.x * 0.5 + 0.5) * this._vpWidth;
+                const sy = (-this._screenCenterVec.y * 0.5 + 0.5) * this._vpHeight;
+                const dist = Math.max(1.0, this._camera.position.z - this.rootGroup.position.z);
+                const pxPerUnit = this._vpHeight / (2.0 * dist * Math.tan(22.5 * Math.PI / 180.0));
+                this._screenCenter.x = sx;
+                this._screenCenter.y = sy;
+                this._screenCenter.radiusPx = Math.max(120, this._scale * ingScale * 1.95 * pxPerUnit);
+            }
+
+            // 5. Spacecraft dimming halo + equatorial cursor hover (skip raycast when clean-hosted)
+            const cleanHost = this._isCleanHost();
             const ship = st.shipScreenPos;
             if (ship && ship.active && Number.isFinite(ship.x) && Number.isFinite(ship.y)) {
                 const vpH = (typeof window !== "undefined" && window.innerHeight) ? window.innerHeight : this._vpHeight;
@@ -767,7 +839,11 @@ void main() {
             this._syncSimTag();
 
             // 6. Push uniforms
+            if (this.calloutMesh) {
+                this.calloutMesh.visible = !cleanHost || eqAlpha > 0.01;
+            }
             const opacity = typeof st.ingressOpacity === "number" ? st.ingressOpacity : 1.0;
+            const calloutOp = cleanHost ? opacity * eqAlpha : opacity;
             const uK = this.kerrMat.uniforms;
             uK.uTime.value = this._elapsedTime;
             uK.uSpin.value = this._spin;
@@ -778,7 +854,7 @@ void main() {
 
             if (this.calloutMat) {
                 this.calloutMat.uniforms.uMorph.value = morph;
-                this.calloutMat.uniforms.uOpacity.value = opacity;
+                this.calloutMat.uniforms.uOpacity.value = calloutOp;
             }
         }
 
@@ -789,6 +865,7 @@ void main() {
             }
             if (this.kerrGeo) { this.kerrGeo.dispose(); this.kerrGeo = null; }
             if (this.kerrMat) { this.kerrMat.dispose(); this.kerrMat = null; }
+            if (this.noiseTex) { this.noiseTex.dispose(); this.noiseTex = null; }
             if (this.calloutTex) { this.calloutTex.dispose(); this.calloutTex = null; }
             if (this.calloutMat) { this.calloutMat.dispose(); this.calloutMat = null; }
             if (this._domListeners && this._domListeners.length) {

@@ -786,50 +786,21 @@
     const chrome = () => {
         const soundBtn = $(".sound-btn");
         if (soundBtn) {
-            let promptEl = null;
-            let promptTimer = 0;
-            const dismissPrompt = () => {
-                clearTimeout(promptTimer);
-                if (!promptEl) return;
-                const el = promptEl;
-                promptEl = null;
-                el.classList.add("is-hiding");
-                setTimeout(() => el.remove(), REDUCED ? 0 : 260);
-            };
-
             const syncSound = () => {
                 const on = SOUND.isEnabled();
                 soundBtn.dataset.muted = on ? "false" : "true";
                 soundBtn.setAttribute("aria-label", on ? "Mute sound effects" : "Enable sound effects");
                 soundBtn.title = on ? "Mute audio" : "Enable audio";
                 soundBtn.classList.toggle("muted", !on);
-                if (on) dismissPrompt();
             };
             syncSound();
             window.addEventListener("audiounlock", syncSound);
             soundBtn.addEventListener("click", (e) => {
                 e.preventDefault();
                 e.stopPropagation();
-                dismissPrompt();
                 SOUND.toggle();
                 syncSound();
             });
-
-            // Unobtrusive spatial-audio hint when muted by default, auto-dismissing after 6s
-            const showAudioPrompt = () => {
-                if (SOUND.isEnabled() || $(".kw-audio-prompt")) return;
-                promptEl = document.createElement("span");
-                promptEl.className = "kw-audio-prompt";
-                promptEl.setAttribute("role", "status");
-                promptEl.textContent = "Click for spatial audio";
-                soundBtn.insertAdjacentElement("afterend", promptEl);
-                promptTimer = setTimeout(dismissPrompt, 6000);
-            };
-            if (document.readyState === "complete") {
-                setTimeout(showAudioPrompt, 300);
-            } else {
-                window.addEventListener("load", () => setTimeout(showAudioPrompt, 300), { once: true });
-            }
         }
 
         const navEl = $(".nav");
@@ -2341,7 +2312,7 @@ const initNavSim = (c) => {
         const TAU = Math.PI * 2, reduced = !!opts.reducedMotion;
         const clamp01 = (x) => Math.min(1, Math.max(0, x));
         const sstep = (a, b, x) => { const t = clamp01((x - a) / (b - a)); return t * t * (3 - 2 * t); };
-        let W = 0, H = 0, dpr = 1, dwS = 0, vwS = 0, secDwS = 0, secVwS = 0, lastT = 0;
+        let W = 0, H = 0, dpr = 1, dwS = 0, vwS = 0, secDwS = 0, secVwS = 0, hudAlpha = 1, lastT = 0;
         let lastSecIdx = -1, bootStart = 0;
         const labelAlphas = new Map();
         let seed = 0x5EED2026 >>> 0;
@@ -2386,7 +2357,8 @@ const initNavSim = (c) => {
             const cyan = (a) => `rgba(120,220,255,${(a * vwA).toFixed(3)})`;
             const amber = (a) => `rgba(255,205,120,${(a * dwA).toFixed(3)})`;
             const arrow = (x0, y0, x1, y1, col, lw = 1.2) => {
-                const ang = Math.atan2(y1 - y0, x1 - x0), hl = Math.min(8, Math.hypot(x1 - x0, y1 - y0) * 0.32);
+                const ang = Math.atan2(y1 - y0, x1 - x0), hl = Math.min(8, Math.hypot(x1 - x0, y1 - y0) * 0.34);
+                if (hl < 1.2) return;
                 ctx.strokeStyle = col; ctx.lineWidth = lw;
                 ctx.beginPath(); ctx.moveTo(x0, y0); ctx.lineTo(x1, y1);
                 ctx.lineTo(x1 - Math.cos(ang - 0.5) * hl, y1 - Math.sin(ang - 0.5) * hl);
@@ -2394,81 +2366,227 @@ const initNavSim = (c) => {
                 ctx.lineTo(x1 - Math.cos(ang + 0.5) * hl, y1 - Math.sin(ang + 0.5) * hl);
                 ctx.stroke();
             };
-            const ticks = (r0, r1, n, rot, col, lw = 1.1) => {
+            const ticks = (tx, ty, r0, r1, n, rot, col, lw = 1.1) => {
                 ctx.strokeStyle = col; ctx.lineWidth = lw; ctx.beginPath();
                 for (let i = 0; i < n; i++) {
                     const a = rot + (i / n) * TAU;
-                    ctx.moveTo(cx + Math.cos(a) * r0, cy + Math.sin(a) * r0);
-                    ctx.lineTo(cx + Math.cos(a) * r1, cy + Math.sin(a) * r1);
+                    ctx.moveTo(tx + Math.cos(a) * r0, ty + Math.sin(a) * r0);
+                    ctx.lineTo(tx + Math.cos(a) * r1, ty + Math.sin(a) * r1);
                 }
                 ctx.stroke();
             };
-            const ring = (r, col, lw = 1.1) => { ctx.strokeStyle = col; ctx.lineWidth = lw; ctx.beginPath(); ctx.arc(cx, cy, r, 0, TAU); ctx.stroke(); };
+            const ring = (rx, ry, r, col, lw = 1.1) => { ctx.strokeStyle = col; ctx.lineWidth = lw; ctx.beginPath(); ctx.arc(rx, ry, r, 0, TAU); ctx.stroke(); };
+            const callout = (text, x, y, alpha, tone, align = "left", dot = true) => {
+                if (alpha < 0.04) return;
+                ctx.save();
+                ctx.globalCompositeOperation = "source-over";
+                ctx.font = `500 10.5px ${mono}`;
+                ctx.textBaseline = "middle";
+                const tw = ctx.measureText(text).width;
+                const padX = 7, boxH = 20, boxW = tw + padX * 2 + (dot ? 10 : 0);
+                const rawBx = align === "center" ? x - boxW * 0.5 : (align === "right" ? x - boxW : x);
+                const bx = Math.max(12, Math.min(W - boxW - 12, rawBx));
+                const by = Math.max(58, Math.min(H - boxH - 18, y - boxH * 0.5));
+                const midY = by + boxH * 0.5;
+                ctx.fillStyle = `rgba(6, 10, 22, ${(0.78 * alpha).toFixed(3)})`;
+                ctx.strokeStyle = tone === "cyan"
+                    ? `rgba(120, 220, 255, ${(0.44 * alpha).toFixed(3)})`
+                    : `rgba(255, 205, 120, ${(0.44 * alpha).toFixed(3)})`;
+                ctx.lineWidth = 1;
+                roundRect(ctx, bx, by, boxW, boxH, 5);
+                ctx.fill();
+                ctx.stroke();
+                let tx = bx + padX;
+                if (dot) {
+                    ctx.fillStyle = tone === "cyan"
+                        ? `rgba(110, 225, 255, ${(0.95 * alpha).toFixed(3)})`
+                        : `rgba(255, 200, 105, ${(0.95 * alpha).toFixed(3)})`;
+                    ctx.beginPath();
+                    ctx.arc(tx + 2.5, midY, 2.5, 0, TAU);
+                    ctx.fill();
+                    tx += 10;
+                }
+                ctx.textAlign = "left";
+                ctx.fillStyle = tone === "cyan"
+                    ? `rgba(218, 244, 255, ${(0.94 * alpha).toFixed(3)})`
+                    : `rgba(255, 236, 198, ${(0.94 * alpha).toFixed(3)})`;
+                ctx.fillText(text, tx, midY);
+                ctx.restore();
+            };
 
             ctx.save();
             ctx.globalCompositeOperation = "lighter";
             ctx.lineCap = "round";
 
             if (simKey === "hub:domain-math") {
-                if (vwA > 0.01) {
-                    ring(R * 0.22, cyan(0.45), 1.2);
-                    for (let i = 0; i < 5; i++) {
-                        const a = (i / 5) * TAU + tSec * 0.28, a1 = a + 0.42;
-                        ctx.strokeStyle = cyan(0.32); ctx.lineWidth = 1.1; ctx.beginPath();
-                        ctx.moveTo(cx + Math.cos(a) * R * 0.24, cy + Math.sin(a) * R * 0.24);
-                        ctx.quadraticCurveTo(cx + Math.cos(a1) * R * 0.72, cy + Math.sin(a1) * R * 0.72, cx + Math.cos(a) * R * 0.96, cy + Math.sin(a) * R * 0.96);
-                        ctx.stroke();
-                        arrow(cx + Math.cos(a) * R * 0.26, cy + Math.sin(a) * R * 0.26, cx + Math.cos(a) * R * 0.92, cy + Math.sin(a) * R * 0.92, cyan(0.72), 1.3);
+                const zr = (typeof window !== "undefined") && window.__ZETA_READOUT__;
+                const p3 = zr && !zr.is3D && zr.proj3D ? zr.proj3D : null;
+                if (p3 && p3.head && p3.head.visible) {
+                    const hx = p3.head.x, hy = p3.head.y;
+                    if (vwA > 0.01) {
+                        // 3D surface tangent phase-flow arrows across the tilted topography
+                        for (let i = 0; i < p3.flowVectors.length; i++) {
+                            const fv = p3.flowVectors[i];
+                            const ph = 0.55 + 0.45 * Math.sin(tSec * 2.6 - i * 0.45);
+                            arrow(fv.x0, fv.y0, fv.x1, fv.y1, cyan(0.76 * ph), 1.3);
+                        }
+                        ring(hx, hy, 16 + 3 * Math.sin(tSec * 2.8), cyan(0.68), 1.25);
+                        ticks(hx, hy, 20, 27, 8, tSec * 0.25, cyan(0.55), 1.1);
+                        callout("ANALYTIC CONTINUATION · ζ(s)", p3.tealAnchor.visible ? p3.tealAnchor.x : hx - 90, p3.tealAnchor.visible ? p3.tealAnchor.y - 38 : hy - 60, vwA, "cyan", "right");
+                        callout("PHASE ISOLINES · arg ζ(s)", hx, hy - 34, vwA, "cyan", "center");
+                        callout("CONVERGENCE · Re(s) > 1", p3.poleAnchor.visible ? p3.poleAnchor.x + 28 : hx + 110, p3.poleAnchor.visible ? p3.poleAnchor.y + 18 : hy + 40, vwA, "cyan", "left");
                     }
-                }
-                if (dwA > 0.01) {
-                    [0.36, 0.64, 0.92].forEach((f, i) => ring(R * f * (1 + 0.02 * Math.sin(tSec * 2 + i)), amber(0.55 - i * 0.1), 1.2));
-                    ticks(R * 0.58, R * 0.70, 20, tSec * 0.12, amber(0.55), 1.1);
-                    ticks(R * 0.86, R * 0.98, 10, -tSec * 0.08, amber(0.65), 1.2);
+                    if (dwA > 0.01) {
+                        // 3D-projected dashed strip bounds Re(s) = 0, Re(s) = 1
+                        ctx.setLineDash([4, 6]);
+                        ctx.strokeStyle = amber(0.38); ctx.lineWidth = 1.05;
+                        ctx.beginPath();
+                        if (p3.stripLeft.length === 2 && p3.stripLeft[0].visible && p3.stripLeft[1].visible) {
+                            ctx.moveTo(p3.stripLeft[0].x, p3.stripLeft[0].y);
+                            ctx.lineTo(p3.stripLeft[1].x, p3.stripLeft[1].y);
+                        }
+                        if (p3.stripRight.length === 2 && p3.stripRight[0].visible && p3.stripRight[1].visible) {
+                            ctx.moveTo(p3.stripRight[0].x, p3.stripRight[0].y);
+                            ctx.lineTo(p3.stripRight[1].x, p3.stripRight[1].y);
+                        }
+                        ctx.stroke();
+                        ctx.setLineDash([]);
+
+                        // Glowing 3D-projected Critical Line Re(s) = 1/2
+                        if (p3.critLine.length >= 2) {
+                            ctx.strokeStyle = amber(0.78); ctx.lineWidth = 1.75;
+                            ctx.beginPath();
+                            let started = false;
+                            for (let i = 0; i < p3.critLine.length; i++) {
+                                const pt = p3.critLine[i];
+                                if (!pt.visible) continue;
+                                if (!started) { ctx.moveTo(pt.x, pt.y); started = true; }
+                                else ctx.lineTo(pt.x, pt.y);
+                            }
+                            ctx.stroke();
+                        }
+
+                        // Live travelling 3D zero-funnel reticles & non-overlapping callouts
+                        let lastLabelY = -999;
+                        for (let i = 0; i < p3.zeros.length; i++) {
+                            const z = p3.zeros[i];
+                            const za = dwA * (z.alpha || 1);
+                            const pulse = 1 + 0.22 * Math.sin(tSec * 3.0 - i * 0.9);
+                            ring(z.x, z.y, 11 * pulse, amber(0.84 * (z.alpha || 1)), 1.3);
+                            ctx.fillStyle = amber(0.95 * (z.alpha || 1));
+                            ctx.beginPath(); ctx.arc(z.x, z.y, 3.0, 0, TAU); ctx.fill();
+                            if (Math.abs(z.y - lastLabelY) >= 30) {
+                                callout(`ζ(½ + ${z.gamma.toFixed(2)}i) = 0`, z.x + 18, z.y, za, "amber", "left", false);
+                                lastLabelY = z.y;
+                            }
+                        }
+
+                        const topPt = p3.critLine[p3.critLine.length - 1];
+                        const botLeft = p3.stripLeft[0];
+                        callout("CRITICAL LINE · Re(s) = ½", (topPt && topPt.visible) ? topPt.x : hx, (topPt && topPt.visible) ? topPt.y - 18 : 74, dwA, "amber", "center");
+                        callout("CRITICAL STRIP · 0 < Re(s) < 1", (botLeft && botLeft.visible) ? botLeft.x - 10 : hx - 120, (botLeft && botLeft.visible) ? botLeft.y + 14 : H * 0.72, dwA, "amber", "right");
+                    }
                 }
             } else if (simKey === "hub:domain-physics") {
+                const kr = (typeof window !== "undefined") && window.__KERR_READOUT__;
+                const sc = kr && kr.screenCenter;
+                const kx = (sc && Number.isFinite(sc.x)) ? sc.x : cx;
+                const ky = (sc && Number.isFinite(sc.y)) ? sc.y : cy;
+                const kR = (sc && Number.isFinite(sc.radiusPx)) ? Math.max(R, sc.radiusPx * 1.18) : R * 1.4;
+                const spinVal = kr && typeof kr.spin === "number" ? kr.spin : 0.998;
+                const rPlusVal = kr && typeof kr.rPlus === "number" ? kr.rPlus : 1.06;
+                const rIscoVal = kr && typeof kr.rIsco === "number" ? kr.rIsco : 1.24;
                 if (vwA > 0.01) {
-                    ctx.setLineDash([4, 5]); ring(R * 0.34, cyan(0.52), 1.1); ctx.setLineDash([]);
-                    [0.34, 0.58, 0.86].forEach((f, ri) => {
-                        const n = 6 + ri * 2, spd = (1.15 - ri * 0.32) * tSec, span = 0.36 - ri * 0.08, al = 0.80 - ri * 0.20;
+                    ctx.setLineDash([4, 5]); ring(kx, ky, kR * 0.34, cyan(0.56), 1.2); ring(kx, ky, kR * 0.92, cyan(0.38), 1.1); ctx.setLineDash([]);
+                    // Concentric Boyer-Lindquist frame-dragging velocity arrows
+                    [0.36, 0.58, 0.84].forEach((f, ri) => {
+                        const n = 7 + ri * 3, spd = (1.25 - ri * 0.34) * tSec, span = 0.36 - ri * 0.08, al = 0.84 - ri * 0.18;
                         for (let i = 0; i < n; i++) {
-                            const a = spd + (i / n) * TAU, r = R * f;
-                            arrow(cx + Math.cos(a) * r, cy + Math.sin(a) * r, cx + Math.cos(a + span) * r, cy + Math.sin(a + span) * r, cyan(al), 1.3 - ri * 0.15);
+                            const a = spd + (i / n) * TAU, r = kR * f;
+                            arrow(kx + Math.cos(a) * r, ky + Math.sin(a) * r, kx + Math.cos(a + span) * r, ky + Math.sin(a + span) * r, cyan(al), 1.35 - ri * 0.15);
                         }
                     });
+                    // Curved geodesic infall streamlines
+                    for (let i = 0; i < 6; i++) {
+                        const a = (i / 6) * TAU + tSec * 0.18;
+                        arrow(kx + Math.cos(a) * kR * 1.14, ky + Math.sin(a) * kR * 1.14, kx + Math.cos(a + 0.35) * kR * 0.68, ky + Math.sin(a + 0.35) * kR * 0.68, cyan(0.45), 1.1);
+                    }
+                    callout(`ERGOSPHERE · r_E = 2.00M`, kx, ky - kR * 0.92 - 16, vwA, "cyan", "center");
+                    callout(`EVENT HORIZON · r₊ = ${rPlusVal.toFixed(2)}M`, kx + kR * 0.38, ky - kR * 0.24, vwA, "cyan", "left");
+                    callout(`FRAME-DRAGGING · a/M = ${spinVal.toFixed(3)}`, kx - kR * 0.92, ky + kR * 0.56, vwA, "cyan", "right");
                 }
                 if (dwA > 0.01) {
-                    const base = Math.PI * 0.72 + 0.12 * Math.sin(tSec * 0.8);
-                    [0.44, 0.62, 0.80].forEach((f, i) => {
-                        ctx.strokeStyle = amber(0.78 - i * 0.18); ctx.lineWidth = 2.6 - i * 0.65;
-                        ctx.beginPath(); ctx.arc(cx, cy, R * f, base - 0.55, base + 0.55); ctx.stroke();
+                    const base = Math.PI * 0.78 + 0.10 * Math.sin(tSec * 0.8);
+                    ctx.setLineDash([3, 5]); ring(kx, ky, kR * 0.44, amber(0.45), 1.1); ring(kx, ky, kR * 0.64, amber(0.36), 1.0); ctx.setLineDash([]);
+                    // Approaching limb (Doppler boost g > 1)
+                    [0.46, 0.64, 0.82].forEach((f, i) => {
+                        ctx.strokeStyle = amber(0.82 - i * 0.18); ctx.lineWidth = 2.8 - i * 0.65;
+                        ctx.beginPath(); ctx.arc(kx, ky, kR * f, base - 0.58, base + 0.58); ctx.stroke();
                     });
-                    for (let i = 0; i < 12; i++) {
-                        const a = base - 0.65 + (i / 11) * 1.3;
-                        ctx.strokeStyle = amber(0.62); ctx.lineWidth = 1.1; ctx.beginPath();
-                        ctx.moveTo(cx + Math.cos(a) * R * 0.84, cy + Math.sin(a) * R * 0.84);
-                        ctx.lineTo(cx + Math.cos(a) * R * 0.99, cy + Math.sin(a) * R * 0.99); ctx.stroke();
+                    // Receding limb (redshift g < 1)
+                    ctx.strokeStyle = amber(0.28); ctx.lineWidth = 1.4;
+                    ctx.beginPath(); ctx.arc(kx, ky, kR * 0.64, base + Math.PI - 0.52, base + Math.PI + 0.52); ctx.stroke();
+                    for (let i = 0; i < 14; i++) {
+                        const a = base - 0.68 + (i / 13) * 1.36;
+                        ctx.strokeStyle = amber(0.65); ctx.lineWidth = 1.1; ctx.beginPath();
+                        ctx.moveTo(kx + Math.cos(a) * kR * 0.85, ky + Math.sin(a) * kR * 0.85);
+                        ctx.lineTo(kx + Math.cos(a) * kR * 1.02, ky + Math.sin(a) * kR * 1.02); ctx.stroke();
                     }
+                    callout(`DOPPLER BOOST · F ∝ g⁴T⁴ (g > 1)`, kx + Math.cos(base) * kR * 0.88 - 10, ky + Math.sin(base) * kR * 0.88 + 18, dwA, "amber", "right");
+                    callout(`ISCO · r = ${rIscoVal.toFixed(2)}M`, kx, ky - kR * 0.48 - 14, dwA, "amber", "center");
+                    callout(`RECEDING LIMB · g < 1`, kx + Math.cos(base + Math.PI) * kR * 0.68 + 12, ky + Math.sin(base + Math.PI) * kR * 0.68, dwA, "amber", "left");
                 }
             } else if (simKey === "hub:domain-datascience") {
+                const ds = (typeof window !== "undefined") && window.__DS_READOUT__;
+                const dsCx = W * 0.60, dsCy = H * 0.50, dsR = Math.min(W, H) * 0.34;
                 if (vwA > 0.01) {
-                    [0.98, 0.64].forEach((f, ri) => {
+                    // Full-stage 2D score vector field converging toward manifold attractors
+                    const attractors = [
+                        { x: dsCx, y: dsCy },
+                        { x: dsCx - dsR * 0.58, y: dsCy + dsR * 0.32 },
+                        { x: dsCx + dsR * 0.54, y: dsCy - dsR * 0.34 }
+                    ];
+                    for (let gy = 0.18; gy <= 0.84; gy += 0.16) {
+                        for (let gx = 0.14; gx <= 0.90; gx += 0.12) {
+                            const px = gx * W, py = gy * H;
+                            let fx = 0, fy = 0;
+                            for (const at of attractors) {
+                                const dx = at.x - px, dy = at.y - py, d2 = dx * dx + dy * dy + 2400;
+                                fx += dx / d2; fy += dy / d2;
+                            }
+                            const mag = Math.hypot(fx, fy) || 1;
+                            const len = 18 + 10 * Math.sin(tSec * 2.4 + gx * 6 + gy * 4);
+                            const ex = px + (fx / mag) * len, ey = py + (fy / mag) * len;
+                            arrow(px, py, ex, ey, cyan(0.46), 1.15);
+                        }
+                    }
+                    [0.96, 0.62, 0.30].forEach((f, ri) => {
                         for (let i = 0; i < 12; i++) {
                             const a = (i / 12) * TAU + ri * 0.26, ph = 0.42 + 0.58 * (0.5 + 0.5 * Math.sin(tSec * 3.2 - ri * 1.6 - i * 0.35));
-                            arrow(cx + Math.cos(a) * R * f, cy + Math.sin(a) * R * f, cx + Math.cos(a) * R * (f - 0.26), cy + Math.sin(a) * R * (f - 0.26), cyan(0.72 * ph), 1.2);
+                            arrow(dsCx + Math.cos(a) * dsR * f, dsCy + Math.sin(a) * dsR * f, dsCx + Math.cos(a) * dsR * (f - 0.24), dsCy + Math.sin(a) * dsR * (f - 0.24), cyan(0.78 * ph), 1.3);
                         }
                     });
+                    callout("SCORE DRIFT · ∇ₓ log p_t(x)", dsCx, dsCy - dsR * 0.96 - 14, vwA, "cyan", "center");
+                    callout(`TARGET MANIFOLD · ${((ds && ds.shapeName) || "GALAXY").toUpperCase()}`, dsCx + dsR * 0.45, dsCy + dsR * 0.55, vwA, "cyan", "left");
+                    callout("REVERSE PROBABILITY FLOW", dsCx - dsR * 0.72, dsCy + dsR * 0.32, vwA, "cyan", "right");
                 }
                 if (dwA > 0.01) {
-                    for (let i = 0; i < 2; i++) {
-                        const ph = (tSec * 0.6 + i * 0.5) % 1;
-                        ring(R * (0.24 + 0.72 * ph), amber(0.65 * (1 - ph)), 1.2);
+                    for (let i = 0; i < 3; i++) {
+                        const ph = (tSec * 0.52 + i / 3) % 1;
+                        ring(dsCx, dsCy, dsR * (0.20 + 0.85 * ph), amber(0.65 * (1 - ph)), 1.25);
                     }
-                    for (let i = 0; i < 18; i++) {
-                        const a = (i / 18) * TAU + 0.08 * Math.sin(tSec * 2.4 + i * 1.7);
-                        const r = R * (0.38 + 0.48 * (0.5 + 0.5 * Math.sin(i * 3.1 + tSec * 1.9)));
-                        ctx.fillStyle = amber(0.72); ctx.beginPath(); ctx.arc(cx + Math.cos(a) * r, cy + Math.sin(a) * r, 1.9, 0, TAU); ctx.fill();
+                    ctx.setLineDash([3, 5]); ring(dsCx, dsCy, dsR * 0.65, amber(0.38), 1.0); ring(dsCx, dsCy, dsR * 1.02, amber(0.28), 1.0); ctx.setLineDash([]);
+                    for (let i = 0; i < 28; i++) {
+                        const a = (i / 28) * TAU + 0.14 * Math.sin(tSec * 2.6 + i * 1.7);
+                        const r = dsR * (0.30 + 0.66 * (0.5 + 0.5 * Math.sin(i * 3.1 + tSec * 2.1)));
+                        const px = dsCx + Math.cos(a) * r, py = dsCy + Math.sin(a) * r;
+                        ctx.fillStyle = amber(0.75); ctx.beginPath(); ctx.arc(px, py, 2.0, 0, TAU); ctx.fill();
+                        arrow(px, py, px + Math.cos(a + 0.8) * 14, py + Math.sin(a + 0.8) * 14, amber(0.45), 1.0);
                     }
+                    const sigTxt = ds && typeof ds.sigmaT === "number" ? `σ(t) = ${ds.sigmaT.toFixed(2)}` : "σ(t)";
+                    callout(`WIENER DIFFUSION · g(t) dW̄_t`, dsCx, dsCy - dsR * 0.98 - 14, dwA, "amber", "center");
+                    callout(`NOISE SCHEDULE · ${sigTxt}`, dsCx + dsR * 0.55, dsCy - dsR * 0.45, dwA, "amber", "left");
+                    callout("GAUSSIAN PRIOR · 𝒩(0, I)", dsCx - dsR * 0.68, dsCy + dsR * 0.52, dwA, "amber", "right");
                 }
             } else if (simKey === "hub:domain-quant") {
                 if (vwA > 0.01) {
@@ -2495,8 +2613,8 @@ const initNavSim = (c) => {
                 }
             } else if (simKey === "hub:domain-cs") {
                 if (vwA > 0.01) {
-                    ctx.setLineDash([3, 5]); ring(R * 0.86, cyan(0.55), 1.2); ctx.setLineDash([]);
-                    ring(R * 0.30, cyan(0.45), 1.1);
+                    ctx.setLineDash([3, 5]); ring(cx, cy, R * 0.86, cyan(0.55), 1.2); ctx.setLineDash([]);
+                    ring(cx, cy, R * 0.30, cyan(0.45), 1.1);
                     const pulse = 0.5 + 0.5 * Math.sin(tSec * 2.8);
                     for (let i = 0; i < 16; i++) {
                         const a = (i / 16) * TAU, isTarget = i % 8 === 2;
@@ -2517,51 +2635,278 @@ const initNavSim = (c) => {
                     }
                 }
             } else if (simKey === "hub:contact") {
+                const cr = (typeof window !== "undefined") && window.__CONTACT_READOUT__;
+                const ex = (cr && Number.isFinite(cr.earthX)) ? cr.earthX : W * 0.60;
+                const ey = (cr && Number.isFinite(cr.earthY)) ? cr.earthY : H * 0.50;
+                const er = (cr && Number.isFinite(cr.earthR)) ? cr.earthR : R * 0.75;
                 if (vwA > 0.01) {
+                    const bx = (cr && Number.isFinite(cr.beaconX)) ? cr.beaconX : ex + er * 0.25;
+                    const by = (cr && Number.isFinite(cr.beaconY)) ? cr.beaconY : ey - er * 0.15;
+                    // Earth meridian/latitude wireframe arcs & sidereal spin axis
+                    ctx.setLineDash([3, 5]);
+                    ring(ex, ey, er * 1.08, cyan(0.42), 1.0);
+                    ctx.beginPath(); ctx.ellipse(ex, ey, er * 0.98, er * 0.28, -0.41, 0, TAU); ctx.stroke();
+                    ctx.beginPath(); ctx.ellipse(ex, ey, er * 0.36, er * 0.98, -0.41, 0, TAU); ctx.stroke();
+                    ctx.setLineDash([]);
+                    // Sidereal rotation axis vector arrow
+                    const tilt = -0.41;
+                    arrow(ex - Math.sin(tilt) * er * 1.25, ey + Math.cos(tilt) * er * 1.25, ex + Math.sin(tilt) * er * 1.42, ey - Math.cos(tilt) * er * 1.42, cyan(0.75), 1.35);
+                    // Expanding telemetry uplink beacon waves from India coordinates
                     for (let i = 0; i < 3; i++) {
-                        const ph = (tSec * 0.55 + i / 3) % 1;
-                        ring(R * (0.12 + 0.92 * ph), cyan(0.75 * (1 - ph)), 1.3);
+                        const ph = (tSec * 0.65 + i / 3) % 1;
+                        ring(bx, by, 10 + er * 0.95 * ph, cyan(0.82 * (1 - ph)), 1.35);
                     }
-                    ticks(R * 0.16, R * 0.28, 4, tSec * 0.2, cyan(0.65), 1.1);
+                    ticks(bx, by, 12, 20, 4, tSec * 0.35, cyan(0.72), 1.1);
+                    const lst = cr && typeof cr.spinDeg === "number" ? `LST ${cr.spinDeg.toFixed(1)}°` : "Ω_⊕";
+                    callout("INDIA BEACON · 21.5°N, 78.5°E", bx + 18, by - 12, vwA, "cyan", "left");
+                    callout(`SIDEREAL SPIN · ${lst}`, ex + Math.sin(tilt) * er * 1.44 + 10, ey - Math.cos(tilt) * er * 1.44, vwA, "cyan", "left");
+                    callout("TELEMETRY UPLINK", ex - er * 1.12, ey + er * 0.72, vwA, "cyan", "right");
                 }
                 if (dwA > 0.01) {
-                    const rx = R * 0.92, ry = R * 0.48, tilt = -0.35, ang = tSec * 0.7;
-                    ctx.strokeStyle = amber(0.42); ctx.lineWidth = 1.1; ctx.setLineDash([4, 4]);
-                    ctx.beginPath(); ctx.ellipse(cx, cy, rx, ry, tilt, 0, TAU); ctx.stroke(); ctx.setLineDash([]);
-                    const lx = Math.cos(ang) * rx, ly = Math.sin(ang) * ry;
-                    const mx = cx + lx * Math.cos(tilt) - ly * Math.sin(tilt);
-                    const my = cy + lx * Math.sin(tilt) + ly * Math.cos(tilt);
-                    const pulse = 1 + 0.35 * Math.sin(tSec * 3.5);
-                    ctx.strokeStyle = amber(0.62); ctx.lineWidth = 1.2; ctx.beginPath(); ctx.arc(mx, my, 7 * pulse, 0, TAU); ctx.stroke();
-                    ctx.fillStyle = amber(0.92); ctx.beginPath(); ctx.arc(mx, my, 3.2, 0, TAU); ctx.fill();
+                    const orbA = (cr && Number.isFinite(cr.orbitA)) ? cr.orbitA : 2.02;
+                    const rho = (cr && Number.isFinite(cr.orbitRho)) ? cr.orbitRho : 42.6 * Math.PI / 180;
+                    const inc = (cr && Number.isFinite(cr.orbitInc)) ? cr.orbitInc : 14 * Math.PI / 180;
+                    const rx = orbA * er, ry = orbA * er * Math.sin(inc);
+                    ctx.strokeStyle = amber(0.48); ctx.lineWidth = 1.2; ctx.setLineDash([4, 4]);
+                    ctx.beginPath(); ctx.ellipse(ex, ey, rx, ry, rho, 0, TAU); ctx.stroke(); ctx.setLineDash([]);
+                    // Perigee & apogee markers
+                    const pxA = ex + Math.cos(rho) * rx, pyA = ey + Math.sin(rho) * rx;
+                    const pxB = ex - Math.cos(rho) * rx, pyB = ey - Math.sin(rho) * rx;
+                    ctx.fillStyle = amber(0.82);
+                    ctx.beginPath(); ctx.arc(pxA, pyA, 2.8, 0, TAU); ctx.arc(pxB, pyB, 2.8, 0, TAU); ctx.fill();
+
+                    const mx = (cr && Number.isFinite(cr.moonX)) ? cr.moonX : ex + Math.cos(rho) * rx * Math.cos(tSec * 0.7);
+                    const my = (cr && Number.isFinite(cr.moonY)) ? cr.moonY : ey + Math.sin(rho) * rx * Math.cos(tSec * 0.7);
+                    const mr = (cr && Number.isFinite(cr.moonR)) ? Math.max(12, cr.moonR * 1.45) : 14;
+                    const pulse = 1 + 0.28 * Math.sin(tSec * 3.5);
+                    ring(mx, my, mr * pulse, amber(0.82), 1.35);
+                    ticks(mx, my, mr + 3, mr + 8, 4, tSec * 0.25, amber(0.72), 1.1);
+                    // Tangent orbital velocity arrow at Moon
+                    const mAng = (cr && typeof cr.moonAngleDeg === "number") ? (cr.moonAngleDeg * Math.PI / 180) : (tSec * 0.7);
+                    const vxL = -Math.sin(mAng) * orbA * er, vyL = Math.cos(mAng) * orbA * er * Math.sin(inc);
+                    const vxW = vxL * Math.cos(rho) - vyL * Math.sin(rho);
+                    const vyW = vxL * Math.sin(rho) + vyL * Math.cos(rho);
+                    const vMag = Math.hypot(vxW, vyW) || 1;
+                    arrow(mx, my, mx + (vxW / vMag) * 44, my - (vyW / vMag) * 44, amber(0.88), 1.4);
+
+                    const mDeg = cr && typeof cr.moonAngleDeg === "number" ? `θ = ${cr.moonAngleDeg.toFixed(1)}°` : "";
+                    callout(`LUNAR ORBIT · a_☾ = 384,400 km`, ex, ey - ry * 1.25 - 24, dwA, "amber", "center");
+                    callout(`ORBITAL VELOCITY · 1.02 km/s ${mDeg}`, mx + 18, my - 16, dwA, "amber", "left");
+                    callout("APOGEE / PERIGEE NODES", pxB - 12, pyB + 16, dwA, "amber", "right");
                 }
             }
 
             ctx.restore();
         };
 
+        const drawSectionAmbientCartography = (simKey, tSec, cx, cy, R, alpha) => {
+            if (alpha <= 0.015) return;
+            const kScale = Math.max(0.85, Math.min(1.25, Math.min(W, H) / 860));
+
+            const drawAmbientReticle = (rx, ry, rBase) => {
+                const rInner = rBase;
+                const rOuter = rBase * 1.62;
+                const rot = reduced ? 0 : tSec * 0.14;
+                ctx.save();
+                ctx.globalCompositeOperation = "lighter";
+                ctx.strokeStyle = `rgba(186,226,255,${(0.52 * alpha).toFixed(3)})`;
+                ctx.lineWidth = 0.9;
+                ctx.beginPath(); ctx.arc(rx, ry, rInner, 0, TAU); ctx.stroke();
+
+                ctx.strokeStyle = `rgba(145,212,255,${(0.36 * alpha).toFixed(3)})`;
+                ctx.lineWidth = 0.8;
+                for (let q = 0; q < 4; q++) {
+                    const a0 = rot + q * (TAU * 0.25) + 0.18;
+                    ctx.beginPath(); ctx.arc(rx, ry, rOuter, a0, a0 + 0.52); ctx.stroke();
+                }
+
+                const t0 = rInner + 3 * kScale, t1 = rOuter + 4 * kScale;
+                ctx.strokeStyle = `rgba(210,235,255,${(0.42 * alpha).toFixed(3)})`;
+                ctx.lineWidth = 0.8;
+                ctx.beginPath();
+                ctx.moveTo(rx - t1, ry); ctx.lineTo(rx - t0, ry);
+                ctx.moveTo(rx + t0, ry); ctx.lineTo(rx + t1, ry);
+                ctx.moveTo(rx, ry - t1); ctx.lineTo(rx, ry - t0);
+                ctx.moveTo(rx, ry + t0); ctx.lineTo(rx, ry + t1);
+                ctx.stroke();
+
+                if (!reduced) {
+                    const ph = (tSec * 0.45) % 1;
+                    const bAlpha = (1 - ph) * 0.24 * alpha;
+                    const bRad = rInner + ((rOuter + 14 * kScale) - rInner) * ph;
+                    ctx.strokeStyle = `rgba(185,236,255,${bAlpha.toFixed(3)})`;
+                    ctx.lineWidth = 0.95;
+                    ctx.beginPath(); ctx.arc(rx, ry, bRad, 0, TAU); ctx.stroke();
+                }
+                ctx.restore();
+            };
+
+            const drawAmbientRings = (rx, ry, radii, labels) => {
+                ctx.save();
+                ctx.strokeStyle = `rgba(160, 195, 245, ${(0.10 * alpha).toFixed(3)})`;
+                ctx.lineWidth = 1;
+                ctx.setLineDash([3, 6]);
+                ctx.font = `500 ${Math.max(8, 8.5 * kScale)}px ${mono}`;
+                ctx.fillStyle = `rgba(160, 195, 245, ${(0.34 * alpha).toFixed(3)})`;
+                ctx.textAlign = "left";
+                ctx.textBaseline = "middle";
+                const arcAng = -Math.PI * 0.25;
+                for (let i = 0; i < radii.length; i++) {
+                    const r = radii[i];
+                    if (r < 18 || r > Math.max(W, H) * 1.4) continue;
+                    ctx.beginPath();
+                    ctx.arc(rx, ry, r, 0, TAU);
+                    ctx.stroke();
+                    if (labels && labels[i]) {
+                        const tx = rx + Math.cos(arcAng) * r + 4;
+                        const ty = ry + Math.sin(arcAng) * r - 4;
+                        if (tx >= 20 && tx < W - 56 && ty > 56 && ty < H - 24) {
+                            ctx.fillText(labels[i], tx, ty);
+                        }
+                    }
+                }
+                ctx.setLineDash([]);
+                ctx.restore();
+            };
+
+            const drawAmbientLandmark = (ax, ay, lx, ly, title, sub, align = "left") => {
+                const clx = Math.max(24, Math.min(W - 24, lx));
+                const cly = Math.max(66, Math.min(H - 64, ly));
+                ctx.save();
+                // Anchor dot
+                ctx.fillStyle = `rgba(210, 232, 255, ${(0.62 * alpha).toFixed(3)})`;
+                ctx.beginPath(); ctx.arc(ax, ay, 2.0, 0, TAU); ctx.fill();
+                // Hairline leader
+                ctx.strokeStyle = `rgba(186, 216, 255, ${(0.24 * alpha).toFixed(3)})`;
+                ctx.lineWidth = 0.85;
+                ctx.beginPath(); ctx.moveTo(ax, ay); ctx.lineTo(clx, cly); ctx.stroke();
+
+                // Frameless tracked uppercase title + quiet mono sublabel
+                const tx = align === "right" ? clx - 6 : (align === "center" ? clx : clx + 6);
+                ctx.font = `600 ${Math.round(10.5 * kScale)}px ${fam}`;
+                ctx.textAlign = align;
+                ctx.textBaseline = sub ? "bottom" : "middle";
+                ctx.fillStyle = `rgba(226, 236, 252, ${(0.60 * alpha).toFixed(3)})`;
+                ctx.fillText(title, tx, sub ? cly - 1 : cly);
+
+                if (sub) {
+                    ctx.font = `500 ${Math.round(8.5 * kScale)}px ${mono}`;
+                    ctx.textBaseline = "top";
+                    ctx.fillStyle = `rgba(168, 196, 236, ${(0.40 * alpha).toFixed(3)})`;
+                    ctx.fillText(sub, tx, cly + 2);
+                }
+                ctx.restore();
+            };
+
+            if (simKey === "hub:domain-physics") {
+                const kr = (typeof window !== "undefined") && window.__KERR_READOUT__;
+                const sc = kr && kr.screenCenter;
+                const kx = (sc && Number.isFinite(sc.x)) ? sc.x : cx;
+                const ky = (sc && Number.isFinite(sc.y)) ? sc.y : cy;
+                const kR = (sc && Number.isFinite(sc.radiusPx)) ? Math.max(R, sc.radiusPx * 1.18) : R * 1.35;
+                drawAmbientRings(kx, ky, [kR * 0.42, kR * 0.72, kR * 1.04], ["2M", "5M", "10M"]);
+                drawAmbientReticle(kx, ky, Math.max(11, kR * 0.085));
+                drawAmbientLandmark(kx + kR * 0.44, ky - kR * 0.56, kx + kR * 0.72, ky - kR * 0.86, "ERGOSPHERE BOUNDARY", "r_E = 2.00M · Kerr spin", "left");
+                drawAmbientLandmark(kx - kR * 0.24, ky - kR * 0.36, kx - kR * 0.48, ky - kR * 0.72, "PHOTON SPHERE", "Unstable light ring", "right");
+                drawAmbientLandmark(kx + kR * 0.68, ky + kR * 0.26, kx + kR * 0.94, ky + kR * 0.52, "PROGRADE ACCRETION", "Doppler-beamed plasma", "left");
+            } else if (simKey === "hub:domain-math") {
+                const zr = (typeof window !== "undefined") && window.__ZETA_READOUT__;
+                const p3 = zr && !zr.is3D && zr.proj3D ? zr.proj3D : null;
+                if (p3 && p3.head && p3.head.visible) {
+                    // 3D-projected dashed critical strip rails Re(s) = 0 & Re(s) = 1
+                    ctx.save();
+                    ctx.strokeStyle = `rgba(160, 195, 245, ${(0.14 * alpha).toFixed(3)})`;
+                    ctx.lineWidth = 1;
+                    ctx.setLineDash([3, 6]);
+                    ctx.beginPath();
+                    if (p3.stripLeft.length === 2 && p3.stripLeft[0].visible && p3.stripLeft[1].visible) {
+                        ctx.moveTo(p3.stripLeft[0].x, p3.stripLeft[0].y);
+                        ctx.lineTo(p3.stripLeft[1].x, p3.stripLeft[1].y);
+                    }
+                    if (p3.stripRight.length === 2 && p3.stripRight[0].visible && p3.stripRight[1].visible) {
+                        ctx.moveTo(p3.stripRight[0].x, p3.stripRight[0].y);
+                        ctx.lineTo(p3.stripRight[1].x, p3.stripRight[1].y);
+                    }
+                    ctx.stroke();
+                    ctx.setLineDash([]);
+                    ctx.restore();
+
+                    // Breathing observatory reticle locked onto the live 3D critical-line tracer head
+                    drawAmbientReticle(p3.head.x, p3.head.y, 13 * kScale);
+                    drawAmbientLandmark(p3.head.x, p3.head.y, p3.head.x + 56, p3.head.y + 42, "CRITICAL LINE", "Re(s) = ½ · live tracer", "left");
+                    if (p3.tealAnchor && p3.tealAnchor.visible) {
+                        drawAmbientLandmark(p3.tealAnchor.x, p3.tealAnchor.y, p3.tealAnchor.x - 42, p3.tealAnchor.y - 46, "ANALYTIC CONTINUATION", "Re(s) < ½ · phase valleys", "right");
+                    }
+                    if (p3.zeros && p3.zeros.length > 0) {
+                        const zBest = p3.zeros[Math.floor(p3.zeros.length * 0.5)];
+                        drawAmbientLandmark(zBest.x, zBest.y, zBest.x + 54, zBest.y - 38, `ZERO FUNNEL · t = ${zBest.gamma.toFixed(2)}`, "ζ(½ + it) = 0 · Hardy Z(t)", "left");
+                    } else if (p3.poleAnchor && p3.poleAnchor.visible) {
+                        drawAmbientLandmark(p3.poleAnchor.x, p3.poleAnchor.y, p3.poleAnchor.x + 48, p3.poleAnchor.y - 36, "DIRICHLET RIDGE", "Re(s) > ½ · convergence", "left");
+                    }
+                }
+            } else if (simKey === "hub:domain-datascience") {
+                const dsCx = W * 0.64, dsCy = H * 0.50, dsR = Math.min(W, H) * 0.32;
+                drawAmbientRings(dsCx, dsCy, [dsR * 0.36, dsR * 0.68, dsR * 1.00], ["1σ", "2σ", "3σ"]);
+                drawAmbientReticle(dsCx, dsCy, 13 * kScale);
+                drawAmbientLandmark(dsCx + dsR * 0.28, dsCy - dsR * 0.42, dsCx + dsR * 0.56, dsCy - dsR * 0.76, "SCORE MANIFOLD", "Reverse VP-SDE · t → 0", "left");
+                drawAmbientLandmark(dsCx + dsR * 0.62, dsCy + dsR * 0.22, dsCx + dsR * 0.86, dsCy + dsR * 0.48, "PROBABILITY FLOW ODE", "∇ₓ log p_t(x) trajectories", "left");
+                drawAmbientLandmark(dsCx - dsR * 0.48, dsCy + dsR * 0.42, dsCx - dsR * 0.72, dsCy + dsR * 0.72, "ISOTROPIC PRIOR", "Gaussian noise 𝒩(0, I)", "right");
+            } else if (simKey === "hub:contact") {
+                const cr = (typeof window !== "undefined") && window.__CONTACT_READOUT__;
+                const ex = (cr && Number.isFinite(cr.earthX)) ? cr.earthX : W * 0.60;
+                const ey = (cr && Number.isFinite(cr.earthY)) ? cr.earthY : H * 0.50;
+                const er = (cr && Number.isFinite(cr.earthR)) ? cr.earthR : R * 0.72;
+                const bx = (cr && Number.isFinite(cr.beaconX)) ? cr.beaconX : ex;
+                const by = (cr && Number.isFinite(cr.beaconY)) ? cr.beaconY : ey;
+                const mx = (cr && Number.isFinite(cr.moonX)) ? cr.moonX : ex + er * 1.6;
+                const my = (cr && Number.isFinite(cr.moonY)) ? cr.moonY : ey - er * 0.6;
+                drawAmbientRings(ex, ey, [er * 1.28, er * 2.02, er * 2.75], ["1.3 R⊕", "2.0 R⊕", "2.8 R⊕"]);
+                drawAmbientReticle(bx, by, 11 * kScale);
+                drawAmbientLandmark(bx, by, ex + er * 1.05, ey - er * 1.15, "INDIA TELEMETRY", "21.5°N, 78.5°E · Beacon", "left");
+                drawAmbientLandmark(ex - er * 0.42, ey - er * 0.92, ex - er * 0.88, ey - er * 1.32, "SIDEREAL FRAME", "Axial tilt 23.4° · Ω⊕", "right");
+                drawAmbientLandmark(mx, my, Math.min(W - 140, mx + 44), Math.max(96, my - 36), "LUNAR TRANSIT", "384,400 km · 1.02 km/s", "left");
+            }
+        };
+
         const draw = (tSec, st = {}) => {
             ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.clearRect(0, 0, canvas.width, canvas.height);
             ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
             const dtS = lastT ? Math.min(0.05, tSec - lastT) : 0.016; lastT = tSec;
-            const M = window.__LANIAKEA_MAP__, yaw = (M && M.yaw) || 0, pitch = (M && M.pitch) || 0;
-            const laniakeaAlpha = st.laniakeaAlpha === undefined ? 1 : st.laniakeaAlpha;
-            if (laniakeaAlpha <= 0.01) {
+            const M = window.__LANIAKEA_MAP__;
+            const curRaw = (window.__CURSOR__) || (M && M.cursor);
+            const ptrYaw = (curRaw && curRaw.active && W > 0) ? (curRaw.x / W - 0.5) * 0.42 : 0;
+            const ptrPitch = (curRaw && curRaw.active && H > 0) ? (curRaw.y / H - 0.5) * 0.34 : 0;
+            const rawLaniakeaAlpha = st.laniakeaAlpha === undefined ? 1 : st.laniakeaAlpha;
+            const isHyperspace = typeof document !== "undefined" && document.documentElement.classList.contains("hyperspace-active");
+            hudAlpha += ((isHyperspace ? 0 : 1) - hudAlpha) * Math.min(1, dtS * 18);
+            const laniakeaAlpha = rawLaniakeaAlpha * hudAlpha;
+            const yaw = rawLaniakeaAlpha > 0.25 ? ((M && M.yaw) || ptrYaw) : ptrYaw;
+            const pitch = rawLaniakeaAlpha > 0.25 ? ((M && M.pitch) || ptrPitch) : ptrPitch;
+            if (rawLaniakeaAlpha <= 0.01) {
                 labelAlphas.clear();
-            } else {
-                ctx.save(); ctx.globalAlpha = laniakeaAlpha;
-                drawBackdrop(tSec, yaw, pitch);
-                ctx.restore();
             }
+            // Continuous deep-space parallax starfield across all 5 sections
+            const backdropAlpha = Math.max(0.58, rawLaniakeaAlpha);
+            ctx.save(); ctx.globalAlpha = backdropAlpha;
+            drawBackdrop(tSec, yaw, pitch);
+            ctx.restore();
 
             const eqObj = (typeof window !== "undefined") && window.__SECTION_EQ_MODE__;
             const eqMode = (eqObj && eqObj.sim === st.simKey && st.simKey !== "hub:intro") ? (eqObj.mode || 0) : 0;
             secDwS += ((eqMode === 1 ? 1 : 0) - secDwS) * Math.min(1, dtS * 7);
             secVwS += ((eqMode === 2 ? 1 : 0) - secVwS) * Math.min(1, dtS * 7);
-            if ((secVwS > 0.01 || secDwS > 0.01) && st.simKey && st.simKey !== "hub:intro") {
-                const cx = (st.hero && Number.isFinite(st.hero.x)) ? st.hero.x : W * 0.60;
-                const cy = (st.hero && Number.isFinite(st.hero.y)) ? st.hero.y : H * 0.50;
-                drawSectionEqOverlay(st.simKey, tSec, cx, cy, Math.min(W, H) * 0.24, secVwS, secDwS);
+
+            const cx = (st.hero && Number.isFinite(st.hero.x)) ? st.hero.x : W * 0.60;
+            const cy = (st.hero && Number.isFinite(st.hero.y)) ? st.hero.y : H * 0.50;
+            const baseR = Math.min(W, H) * 0.24;
+
+            if (st.simKey && st.simKey !== "hub:intro" && rawLaniakeaAlpha < 0.85 && hudAlpha > 0.01) {
+                const ambAlpha = (1 - rawLaniakeaAlpha) * (1 - 0.82 * Math.max(secVwS, secDwS)) * hudAlpha;
+                drawSectionAmbientCartography(st.simKey, tSec, cx, cy, baseR, ambAlpha);
+            }
+
+            if ((secVwS > 0.01 || secDwS > 0.01) && hudAlpha > 0.01 && st.simKey && st.simKey !== "hub:intro") {
+                drawSectionEqOverlay(st.simKey, tSec, cx, cy, baseR, secVwS * hudAlpha, secDwS * hudAlpha);
             }
 
             const ox = st.ox || 0, oy = st.oy || 0;
@@ -2920,76 +3265,158 @@ const initNavSim = (c) => {
     /* ---------- Interactive Two-Chip Section Equation HUDs (below section heading on all 7 sections) ---------- */
     const SECTION_EQ_SPECS = {
         "hub:intro": {
+            kicker: "01 // PECULIAR VELOCITY",
             chip1: `<i><b>v</b><sub>p</sub></i>(<b>r</b>)`,
+            chip1Tex: `\\boldsymbol{v}_p(\\mathbf{r})`,
             chip1Title: "Peculiar velocity infall flow",
             op: ` = −(<i>H</i><sub>0</sub><i>f</i> / 4π) ∫ `,
+            opTex: `= -\\tfrac{H_0 f}{4\\pi}\\!\\int`,
             chip2: `<i>δ<sub>m</sub></i>(<b>r</b>′)`,
+            chip2Tex: `\\delta_m(\\mathbf{r}')`,
             chip2Title: "Over-density cluster nodes",
             tail: ` · (<b>r</b> − <b>r</b>′) / |<b>r</b> − <b>r</b>′|<sup>2</sup> d<sup>2</sup><i>r</i>′`,
-            readout: `δ = −0.87 · |v_p| = 264 km/s`
+            tailTex: `\\cdot\\,\\tfrac{\\mathbf{r}-\\mathbf{r}'}{|\\mathbf{r}-\\mathbf{r}'|^2}\\,\\mathrm{d}^2r'`,
+            readout: `δ = −0.87 · |vₚ| = 264 km/s`,
+            legend: `<div class="kw-eq-legend"><span><i class="kw-leg-dot kw-leg-amber"></i>Infall / Overdensity</span><span><i class="kw-leg-dot kw-leg-blue"></i>Receding / Voids</span></div>`
         },
         "hub:domain-math": {
+            kicker: "03 // RIEMANN ZETA",
             chip1: `<i>ζ</i>(<i>s</i>) = Σ <i>n</i><sup>−<i>s</i></sup>`,
+            chip1Tex: `\\zeta(s) = \\sum_{n=1}^{\\infty} n^{-s}`,
             chip1Title: "Riemann zeta analytic continuation & phase isolines",
             op: ` ,   `,
+            opTex: `,\\quad`,
             chip2: `Re(<i>s</i>) = ½`,
+            chip2Tex: `\\operatorname{Re}(s) = \\tfrac{1}{2}`,
             chip2Title: "Critical line & non-trivial zero wells",
             tail: ``,
-            readout: `w(t) = ζ(½ + it) · t = 4.00 · Z(t) = —`
+            tailTex: ``,
+            readout: `w(t) = ζ(½ + it) · t = 4.00 · Z(t) = —`,
+            legend: `<div class="kw-eq-legend kw-eq-legend--math"><span><i class="kw-leg-dot kw-leg-teal"></i>Phase flow · Re(s) &lt; ½</span><span class="kw-leg-sep" aria-hidden="true">·</span><span><i class="kw-leg-dot kw-leg-cream-gold"></i>Critical line · Zeros</span></div>`
         },
         "hub:domain-physics": {
+            kicker: "02 // KERR SPACETIME",
             chip1: `d<i>s</i><sup>2</sup> = −(1 − 2<i>Mr</i>/<i>Σ</i>)d<i>t</i><sup>2</sup>`,
-            chip1Title: "Kerr spacetime metric & frame-dragging geodesics",
-            op: ` − (4<i>Mar</i> sin<sup>2</sup><i>θ</i>/<i>Σ</i>)d<i>t</i>d<i>φ</i> + `,
+            chip1Tex: `\\mathrm{d}s^2_{\\mathrm{Kerr}} = -\\!\\left(1-\\tfrac{2Mr}{\\Sigma}\\right)\\mathrm{d}t^2`,
+            chip1Title: "Kerr metric & frame-dragging geodesics",
+            op: ` ,   `,
+            opTex: `,\\quad`,
             chip2: `<i>F</i>(<i>r</i>) ∝ <i>g</i><sup>4</sup> <i>T</i><sub>eff</sub><sup>4</sup>`,
-            chip2Title: "Novikov–Thorne relativistic Doppler beaming flux",
+            chip2Tex: `F(r) \\propto g^4 T_{\\mathrm{eff}}^4`,
+            chip2Title: "Novikov–Thorne relativistic Doppler flux",
             tail: ``,
-            readout: `a/M = 0.99 Kerr · r_ISCO = 1.45 M · g⁴ Doppler beaming`
+            tailTex: ``,
+            readout: `a/M = 0.998 · r₊ = 1.06M · r_ISCO = 1.24M`,
+            legend: `<div class="kw-eq-legend"><span><i class="kw-leg-dot kw-leg-cyan"></i>Frame-dragging / Geodesics</span><span><i class="kw-leg-dot kw-leg-amber"></i>Doppler flux / ISCO</span></div>`
         },
         "hub:domain-datascience": {
-            chip1: `d<b>x</b> = [<b>f</b>(<b>x</b>,<i>t</i>) − <i>g</i>(<i>t</i>)<sup>2</sup>∇<sub><b>x</b></sub> log <i>p<sub>t</sub></i>(<b>x</b>)]d<i>t</i>`,
+            kicker: "04 // REVERSE VP-SDE",
+            chip1: `d<b>x</b> = [<b>f</b> − <i>g</i><sup>2</sup>∇<sub><b>x</b></sub> log <i>p<sub>t</sub></i>]d<i>t</i>`,
+            chip1Tex: `\\mathrm{d}\\mathbf{x} = \\bigl[\\mathbf{f} - g^2\\nabla_{\\mathbf{x}}\\!\\log p_t\\bigr]\\mathrm{d}t`,
             chip1Title: "Reverse-time probability flow & score drift",
             op: ` + `,
+            opTex: `+`,
             chip2: `<i>g</i>(<i>t</i>) d<b>W̄</b><sub><i>t</i></sub>`,
+            chip2Tex: `g(t)\\,\\mathrm{d}\\bar{\\mathbf{W}}_t`,
             chip2Title: "Reverse-time Wiener stochastic diffusion",
             tail: ``,
-            readout: `Reverse-time VP-SDE · Score drift ∇log p_t · Manifold flow`
+            tailTex: ``,
+            readout: `t = 0.45 · α(t) = 0.89 · σ(t) = 0.45 · Spiral Galaxy`,
+            legend: `<div class="kw-eq-legend"><span><i class="kw-leg-dot kw-leg-cyan"></i>Score drift ∇log p_t</span><span><i class="kw-leg-dot kw-leg-amber"></i>Wiener diffusion σ(t)</span></div>`
         },
         "hub:domain-quant": {
+            kicker: "QUANT // BINOMIAL LATTICE",
             chip1: `<i>V</i><sub><i>i,j</i></sub><sup><i>n</i></sup> = max(<i>Φ</i>, <i>e</i><sup>−<i>rΔt</i></sup> 𝔼<sup>ℚ</sup>[<i>V</i><sup><i>n</i>+1</sup>])`,
+            chip1Tex: `V_{i,j}^{n} = \\max\\!\\left(\\Phi,\\, e^{-r\\Delta t}\\,\\mathbb{E}^{\\mathbb{Q}}[V^{n+1}]\\right)`,
             chip1Title: "Risk-neutral backward-induction lattice expectation",
             op: ` ,   `,
+            opTex: `,\\quad`,
             chip2: `<i>Δ<sub>k</sub></i> = ∂<i>V</i> / ∂<i>S<sub>k</sub></i>`,
+            chip2Tex: `\\Delta_k = \\tfrac{\\partial V}{\\partial S_k}`,
             chip2Title: "Bivariate Delta sensitivity & early-exercise seam",
             tail: ``,
+            tailTex: ``,
             readout: `3D Binomial Crystal · Backward induction · Early-exercise seam`
         },
         "hub:domain-cs": {
+            kicker: "CS // QUANTUM REGISTER",
             chip1: `<i>G</i>|<i>ψ</i>⟩ = (2|<i>ψ</i>⟩⟨<i>ψ</i>| − <i>I</i>)<i>O<sub>ω</sub></i>|<i>ψ</i>⟩`,
+            chip1Tex: `G|\\psi\\rangle = (2|\\psi\\rangle\\langle\\psi| - I)O_{\\omega}|\\psi\\rangle`,
             chip1Title: "Grover amplitude amplification diffusion operator",
             op: ` ,   `,
+            opTex: `,\\quad`,
             chip2: `QFT<sub>2<sup><i>n</i></sup></sub> |<i>x</i>, <i>a<sup>x</sup></i> mod 15⟩`,
+            chip2Tex: `\\mathrm{QFT}_{2^n}|x,\\, a^x\\bmod 15\\rangle`,
             chip2Title: "Shor modular exponentiation & quantum Fourier transform",
             tail: ``,
+            tailTex: ``,
             readout: `8-Qubit Register (N = 256) · Grover amplification · Shor mod 15`
         },
         "hub:contact": {
-            chip1: `<b>r</b><sub>⊕</sub>(<i>φ,λ,t</i>) = <i>R<sub>z</sub></i>(<i>Ω</i><sub>⊕</sub><i>t</i>) <b>r̂</b>`,
-            chip1Title: "Sidereal terrestrial rotation & telemetry beacon",
+            kicker: "05 // ORBITAL KINEMATICS",
+            chip1: `<b>r</b><sub>⊕</sub>(<i>t</i>) = <i>R<sub>z</sub></i>(<i>Ω</i><sub>⊕</sub><i>t</i>) <b>r̂</b>`,
+            chip1Tex: `\\mathbf{r}_{\\oplus}(t) = R_z(\\Omega_{\\oplus}t)\\,\\hat{\\mathbf{r}}`,
+            chip1Title: "Sidereal terrestrial rotation & India beacon",
             op: ` + `,
+            opTex: `+`,
             chip2: `<b>r</b><sub>☾</sub>(<i>t</i>) = <i>a</i><sub>☾</sub> <i>R</i><sub>orb</sub>(<i>ω</i><sub>☾</sub><i>t</i>)`,
+            chip2Tex: `\\mathbf{r}_{\\text{☾}}(t) = a_{\\text{☾}} R_{\\mathrm{orb}}(\\omega_{\\text{☾}} t)`,
             chip2Title: "Lunar orbital transit kinematics",
             tail: ``,
-            readout: `Beacon 21.5°N, 78.5°E (India) · Sidereal rotation & lunar transit`
+            tailTex: ``,
+            readout: `21.5°N, 78.5°E · LST 0.0° · Lunar θ = 0.0°`,
+            legend: `<div class="kw-eq-legend"><span><i class="kw-leg-dot kw-leg-cyan"></i>Sidereal beacon / Rotation</span><span><i class="kw-leg-dot kw-leg-amber"></i>Lunar transit / Orbit</span></div>`
         }
     };
 
     let introEqReadoutBound = false;
-    let mathEqReadoutBound = false;
+    let liveEqReadoutsBound = false;
+    let eqGlobalBound = false;
     const initSectionEquationHuds = () => {
         window.__SECTION_EQ_MODE__ = window.__SECTION_EQ_MODE__ || { sim: "hub:intro", mode: 0 };
+        const isHubPage = Boolean(D && D.dataset && D.dataset.page === "hub");
         const secs = document.querySelectorAll(".snap-section");
+
+        const clearAllEqFocus = (exceptHud) => {
+            document.querySelectorAll(".kw-eq-hud").forEach((h) => {
+                if (exceptHud && h === exceptHud) return;
+                if (typeof h._clearPin === "function") {
+                    h._clearPin();
+                } else {
+                    h.querySelectorAll(".kw-eq-chip.is-active, .kw-eq-chip.is-pinned").forEach((c) => {
+                        c.classList.remove("is-active", "is-pinned");
+                        c.setAttribute("aria-pressed", "false");
+                    });
+                    const parentSec = h.closest(".snap-section");
+                    if (parentSec) parentSec.classList.remove("is-eq-focus");
+                }
+            });
+            if (!exceptHud) {
+                const curSim = (window.__SECTION_EQ_MODE__ && window.__SECTION_EQ_MODE__.sim) || "hub:intro";
+                window.__SECTION_EQ_MODE__ = { sim: curSim, mode: 0 };
+                if (window.__LANIAKEA_MAP__) window.__LANIAKEA_MAP__.mode = 0;
+                document.querySelectorAll(".kerr-coord-tag, .rz-coord-tag, .kw-stage-probe").forEach((el) => {
+                    el.style.opacity = "0";
+                });
+            }
+        };
+
+        if (!eqGlobalBound) {
+            eqGlobalBound = true;
+            window.__CLEAR_SECTION_EQ__ = () => clearAllEqFocus(null);
+            document.addEventListener("keydown", (e) => {
+                if (e.key === "Escape") clearAllEqFocus(null);
+            });
+            document.addEventListener("pointerdown", (e) => {
+                if (!e.target || !e.target.closest || !e.target.closest(".kw-eq-hud")) {
+                    const hasPinned = document.querySelector(".kw-eq-chip.is-pinned");
+                    if (hasPinned) clearAllEqFocus(null);
+                }
+            });
+        }
+
         secs.forEach((sec) => {
+            if (sec.classList.contains("home-clean") && !isHubPage) return;
             const simKey = (sec.dataset && sec.dataset.sim) ||
                 (sec.id === "intro" ? "hub:intro" :
                  sec.id === "about-contact" ? "hub:contact" :
@@ -3015,29 +3442,82 @@ const initNavSim = (c) => {
 
             const hud = document.createElement("div");
             const isLaniakeaHud = simKey === "hub:intro" || sec.id === "intro";
-            hud.className = isLaniakeaHud ? "kw-eq-hud kw-eq-hud--laniakea" : "kw-eq-hud";
+            const isFloatingHud = isHubPage || isLaniakeaHud;
+            hud.className = isFloatingHud
+                ? (isLaniakeaHud ? "kw-eq-hud kw-eq-hud--floating kw-eq-hud--laniakea" : "kw-eq-hud kw-eq-hud--floating")
+                : "kw-eq-hud";
             hud.dataset.sim = simKey;
-            const legendHtml = isLaniakeaHud
+            const legendHtml = spec.legend || (isLaniakeaHud
                 ? `<div class="kw-eq-legend"><span><i class="kw-leg-dot kw-leg-amber"></i>Infall / Overdensity</span><span><i class="kw-leg-dot kw-leg-blue"></i>Receding / Voids</span></div>`
                 : simKey === "hub:domain-math"
                     ? `<div class="kw-eq-legend kw-eq-legend--math"><span><i class="kw-leg-dot kw-leg-teal"></i>Teal: Weak · Re(s) &lt; ½</span><span class="kw-leg-sep" aria-hidden="true">·</span><span><i class="kw-leg-dot kw-leg-cream-gold"></i>Amber-Gold: Strong · Re(s) &gt; ½</span></div>`
-                    : "";
+                    : "");
+            const encTex = (s) => (s ? String(s).replace(/&/g, "&amp;").replace(/"/g, "&quot;") : "");
             hud.innerHTML =
-                `<button type="button" class="kw-eq-collapse" aria-expanded="true" title="Toggle formula">−</button>` +
-                `<div class="kw-eq-row">` +
-                    `<span class="kw-eq-chip kw-eq-chip--cyan" data-mode="2" data-sim="${simKey}" role="button" tabindex="0" title="${spec.chip1Title || ""}" aria-label="${spec.chip1Title || "Velocity mode"}">${spec.chip1}</span>` +
-                    `<span class="kw-eq-op">${spec.op}</span>` +
-                    `<span class="kw-eq-chip kw-eq-chip--amber" data-mode="1" data-sim="${simKey}" role="button" tabindex="0" title="${spec.chip2Title || ""}" aria-label="${spec.chip2Title || "Density mode"}">${spec.chip2}</span>` +
-                    (spec.tail ? `<span class="kw-eq-tail">${spec.tail}</span>` : "") +
+                `<div class="kw-eq-topbar">` +
+                    `<span class="kw-eq-kicker">${spec.kicker || "EQUATION"}</span>` +
+                    `<button type="button" class="kw-eq-collapse" aria-expanded="true" title="Toggle formula">−</button>` +
                 `</div>` +
-                `<div class="kw-eq-readout">${spec.readout}</div>` +
-                legendHtml;
+                `<div class="kw-eq-row">` +
+                    `<span class="kw-eq-chip kw-eq-chip--cyan" data-mode="2" data-sim="${simKey}" role="button" tabindex="0" aria-pressed="false" title="${spec.chip1Title || ""}" aria-label="${spec.chip1Title || "Velocity mode"}"${spec.chip1Tex ? ` data-tex="${encTex(spec.chip1Tex)}"` : ""}>${spec.chip1}</span>` +
+                    `<span class="kw-eq-op"${spec.opTex ? ` data-tex="${encTex(spec.opTex)}"` : ""}>${spec.op}</span>` +
+                    `<span class="kw-eq-chip kw-eq-chip--amber" data-mode="1" data-sim="${simKey}" role="button" tabindex="0" aria-pressed="false" title="${spec.chip2Title || ""}" aria-label="${spec.chip2Title || "Density mode"}"${spec.chip2Tex ? ` data-tex="${encTex(spec.chip2Tex)}"` : ""}>${spec.chip2}</span>` +
+                    (spec.tail ? `<span class="kw-eq-tail"${spec.tailTex ? ` data-tex="${encTex(spec.tailTex)}"` : ""}>${spec.tail}</span>` : "") +
+                `</div>` +
+                `<div class="kw-eq-footer">` +
+                    `<div class="kw-eq-readout">${spec.readout}</div>` +
+                    legendHtml +
+                `</div>`;
 
-            if (isLaniakeaHud) {
+            const renderHudKatex = () => {
+                if (!window.katex || typeof window.katex.renderToString !== "function") return false;
+                hud.querySelectorAll("[data-tex]").forEach((el) => {
+                    if (el.dataset.katexDone === "1") return;
+                    try {
+                        el.innerHTML = window.katex.renderToString(el.dataset.tex, {
+                            throwOnError: false,
+                            displayMode: false,
+                            strict: false
+                        });
+                        el.dataset.katexDone = "1";
+                    } catch (_) {}
+                });
+                return true;
+            };
+            if (!renderHudKatex()) {
+                let tries = 0;
+                const kt = setInterval(() => {
+                    tries++;
+                    if (renderHudKatex() || tries > 60) clearInterval(kt);
+                }, 50);
+                window.addEventListener("load", () => renderHudKatex(), { once: true });
+            }
+
+            if (isFloatingHud) {
                 sec.appendChild(hud);
             } else {
                 anchor.insertAdjacentElement("afterend", hud);
             }
+
+            let pinnedChip = null;
+            const applyMode = (targetChip) => {
+                hud.querySelectorAll(".kw-eq-chip").forEach((c) => {
+                    const isAct = c === targetChip;
+                    c.classList.toggle("is-active", isAct);
+                    c.classList.toggle("is-pinned", c === pinnedChip);
+                    c.setAttribute("aria-pressed", String(c === pinnedChip));
+                });
+                const modeVal = targetChip ? (Number(targetChip.dataset.mode) || 0) : 0;
+                sec.classList.toggle("is-eq-focus", modeVal !== 0);
+                window.__SECTION_EQ_MODE__ = { sim: simKey, mode: modeVal };
+                if (simKey === "hub:intro" && window.__LANIAKEA_MAP__) {
+                    window.__LANIAKEA_MAP__.mode = modeVal;
+                }
+            };
+            hud._clearPin = () => {
+                pinnedChip = null;
+                applyMode(null);
+            };
 
             const collapseBtn = hud.querySelector(".kw-eq-collapse");
             if (collapseBtn) {
@@ -3045,42 +3525,38 @@ const initNavSim = (c) => {
                     e.stopPropagation();
                     const collapsed = hud.classList.toggle("is-collapsed");
                     collapseBtn.setAttribute("aria-expanded", String(!collapsed));
-                    collapseBtn.textContent = collapsed ? "Formula +" : "−";
+                    collapseBtn.textContent = collapsed ? "+" : "−";
+                    if (collapsed) {
+                        pinnedChip = null;
+                        applyMode(null);
+                    }
                 });
             }
 
             hud.querySelectorAll(".kw-eq-chip").forEach((chip) => {
-                const modeVal = Number(chip.dataset.mode) || 0;
-                const activate = () => {
-                    hud.querySelectorAll(".kw-eq-chip.is-active").forEach((c) => {
-                        if (c !== chip) c.classList.remove("is-active");
-                    });
-                    chip.classList.add("is-active");
-                    window.__SECTION_EQ_MODE__ = { sim: simKey, mode: modeVal };
-                    if (simKey === "hub:intro" && window.__LANIAKEA_MAP__) {
-                        window.__LANIAKEA_MAP__.mode = modeVal;
-                    }
-                };
-                const deactivate = () => {
-                    chip.classList.remove("is-active");
-                    window.__SECTION_EQ_MODE__ = { sim: simKey, mode: 0 };
-                    if (simKey === "hub:intro" && window.__LANIAKEA_MAP__) {
-                        window.__LANIAKEA_MAP__.mode = 0;
-                    }
-                };
-                chip.addEventListener("pointerenter", activate);
-                chip.addEventListener("pointerdown", activate);
-                chip.addEventListener("pointerleave", deactivate);
-                chip.addEventListener("pointerup", deactivate);
-                chip.addEventListener("pointercancel", deactivate);
-                chip.addEventListener("focus", activate);
-                chip.addEventListener("blur", deactivate);
+                chip.addEventListener("pointerenter", (e) => {
+                    if (e.pointerType === "touch") return;
+                    applyMode(chip);
+                });
+                chip.addEventListener("pointerleave", (e) => {
+                    if (e.pointerType === "touch") return;
+                    applyMode(pinnedChip);
+                });
+                chip.addEventListener("click", (e) => {
+                    e.stopPropagation();
+                    pinnedChip = (pinnedChip === chip) ? null : chip;
+                    applyMode(pinnedChip);
+                });
+                chip.addEventListener("focus", () => applyMode(chip));
+                chip.addEventListener("blur", () => applyMode(pinnedChip));
                 chip.addEventListener("keydown", (e) => {
-                    if (e.key === "Escape") deactivate();
-                    else if (e.key === "Enter" || e.key === " ") {
+                    if (e.key === "Escape") {
+                        pinnedChip = null;
+                        applyMode(null);
+                    } else if (e.key === "Enter" || e.key === " ") {
                         e.preventDefault();
-                        if (chip.classList.contains("is-active")) deactivate();
-                        else activate();
+                        pinnedChip = (pinnedChip === chip) ? null : chip;
+                        applyMode(pinnedChip);
                     }
                 });
             });
@@ -3104,7 +3580,7 @@ const initNavSim = (c) => {
                 const fmt = (x, d) => (x >= 0 ? "+" : "−") + Math.abs(x).toFixed(d);
                 const densVal = M.densityAt(ru, rv);
                 const velObj = M.velocityAt(ru, rv) || { mag: 0 };
-                const txt = `δ = ${fmt(densVal, 2)} · |v_p| = ${Math.round(velObj.mag || 0)} km/s`;
+                const txt = `δ = ${fmt(densVal, 2)} · |vₚ| = ${Math.round(velObj.mag || 0)} km/s`;
                 if (readoutEl.firstChild && readoutEl.firstChild.nodeType === 3) {
                     if (readoutEl.firstChild.nodeValue !== txt) readoutEl.firstChild.nodeValue = txt;
                 } else if (readoutEl.textContent !== txt) {
@@ -3113,44 +3589,109 @@ const initNavSim = (c) => {
             }, { passive: true });
         }
 
-        if (!mathEqReadoutBound) {
-            mathEqReadoutBound = true;
-            let lastMathReadout = "";
-            const syncMathReadout = () => {
-                if (D.dataset.domain === "math" || (window.STAGE_MANAGER && typeof window.STAGE_MANAGER.getActiveKey === "function" && window.STAGE_MANAGER.getActiveKey() === "hub:domain-math")) {
-                    const readoutEl = document.querySelector('.kw-eq-hud[data-sim="hub:domain-math"] .kw-eq-readout, #domain-math .kw-eq-readout');
-                    if (readoutEl) {
-                        const ext = window.__ZETA_READOUT__;
-                        const stg = window.STAGE_MANAGER && typeof window.STAGE_MANAGER.getActiveStage === "function"
-                            ? window.STAGE_MANAGER.getActiveStage()
-                            : null;
-                        const data = ext || (stg && typeof stg.getReadout === "function" ? stg.getReadout() : stg);
-                        if (data && typeof data.trailHeadT === "number" && Number.isFinite(data.trailHeadT)) {
-                            const tVal = data.trailHeadT;
-                            const zVal = typeof data.Z === "number" ? data.Z : (typeof data._prevHeadZ === "number" ? data._prevHeadZ : null);
-                            const hp = data.headPos || data._headPos;
-                            const zeroT = typeof data.lastZero === "number" ? data.lastZero : (typeof data._lastDetectedZero === "number" ? data._lastDetectedZero : null);
-                            let txt = `w(t) = ζ(½ + ${tVal.toFixed(2)}i)`;
-                            if (hp && Number.isFinite(hp.re) && Number.isFinite(hp.im)) {
-                                const imSign = hp.im >= 0 ? "+" : "−";
-                                txt += ` = ${hp.re.toFixed(2)} ${imSign} ${Math.abs(hp.im).toFixed(2)}i`;
-                            }
-                            if (zVal !== null && Number.isFinite(zVal)) {
-                                txt += ` · Z(t) = ${zVal >= 0 ? "+" : "−"}${Math.abs(zVal).toFixed(2)}`;
-                            }
-                            if (zeroT !== null && Number.isFinite(zeroT)) {
-                                txt += ` · t₀ ≈ ${zeroT.toFixed(2)}`;
-                            }
-                            if (txt !== lastMathReadout) {
-                                lastMathReadout = txt;
-                                readoutEl.textContent = txt;
-                            }
+        if (!liveEqReadoutsBound) {
+            liveEqReadoutsBound = true;
+            const lastReadouts = {};
+            const setReadout = (sim, txt) => {
+                if (!txt || lastReadouts[sim] === txt) return;
+                const el = document.querySelector(`.kw-eq-hud[data-sim="${sim}"] .kw-eq-readout`);
+                if (el) {
+                    lastReadouts[sim] = txt;
+                    el.textContent = txt;
+                }
+            };
+            const syncLiveReadouts = () => {
+                const stgMgr = window.STAGE_MANAGER;
+                const activeSim = (window.__ACTIVE_HUB_SIM__) ||
+                    (stgMgr && typeof stgMgr.getActiveKey === "function" ? stgMgr.getActiveKey() : "");
+
+                if (D.dataset.domain === "math" || activeSim === "hub:domain-math") {
+                    const ext = window.__ZETA_READOUT__;
+                    const stg = stgMgr && typeof stgMgr.getActiveStage === "function" ? stgMgr.getActiveStage() : null;
+                    const data = ext || (stg && typeof stg.getReadout === "function" ? stg.getReadout() : stg);
+                    if (data && typeof data.trailHeadT === "number" && Number.isFinite(data.trailHeadT)) {
+                        const tVal = data.trailHeadT;
+                        const zVal = typeof data.Z === "number" ? data.Z : (typeof data._prevHeadZ === "number" ? data._prevHeadZ : null);
+                        const hp = data.headPos || data._headPos || (typeof data.re === "number" ? { re: data.re, im: data.im } : null);
+                        const zeroT = typeof data.lastZero === "number" ? data.lastZero : (typeof data.lastDetectedZero === "number" ? data.lastDetectedZero : null);
+                        let txt = `w(t) = ζ(½ + ${tVal.toFixed(2)}i)`;
+                        if (hp && Number.isFinite(hp.re) && Number.isFinite(hp.im)) {
+                            const imSign = hp.im >= 0 ? "+" : "−";
+                            txt += ` = ${hp.re.toFixed(2)} ${imSign} ${Math.abs(hp.im).toFixed(2)}i`;
                         }
+                        if (zVal !== null && Number.isFinite(zVal)) {
+                            txt += ` · Z(t) = ${zVal >= 0 ? "+" : "−"}${Math.abs(zVal).toFixed(2)}`;
+                        }
+                        if (zeroT !== null && Number.isFinite(zeroT)) {
+                            txt += ` · t₀ ≈ ${zeroT.toFixed(2)}`;
+                        }
+                        setReadout("hub:domain-math", txt);
                     }
                 }
-                setTimeout(() => requestAnimationFrame(syncMathReadout), 100);
+
+                if (activeSim === "hub:domain-physics" && window.__KERR_READOUT__) {
+                    const k = window.__KERR_READOUT__;
+                    if (typeof k.spin === "number") {
+                        setReadout("hub:domain-physics", `a/M = ${k.spin.toFixed(3)} · r₊ = ${k.rPlus.toFixed(2)}M · r_ISCO = ${k.rIsco.toFixed(2)}M · i = ${k.inclinationDeg.toFixed(1)}°`);
+                    }
+                }
+
+                if (activeSim === "hub:domain-datascience" && window.__DS_READOUT__) {
+                    const ds = window.__DS_READOUT__;
+                    if (typeof ds.tDiff === "number") {
+                        setReadout("hub:domain-datascience", `t = ${ds.tDiff.toFixed(2)} · α(t) = ${ds.alphaT.toFixed(2)} · σ(t) = ${ds.sigmaT.toFixed(2)} · ${ds.shapeName}`);
+                    }
+                }
+
+                if (activeSim === "hub:contact" && window.__CONTACT_READOUT__) {
+                    const cr = window.__CONTACT_READOUT__;
+                    if (typeof cr.spinDeg === "number") {
+                        setReadout("hub:contact", `21.5°N, 78.5°E · LST ${cr.spinDeg.toFixed(1)}° · Lunar θ = ${cr.moonAngleDeg.toFixed(1)}°`);
+                    }
+                }
+
+                setTimeout(() => requestAnimationFrame(syncLiveReadouts), 100);
             };
-            requestAnimationFrame(syncMathReadout);
+            requestAnimationFrame(syncLiveReadouts);
+
+            if (isHubPage && !document.querySelector(".kw-stage-probe")) {
+                const probeEl = document.createElement("div");
+                probeEl.className = "kw-stage-probe";
+                document.body.appendChild(probeEl);
+                const hideProbe = () => { probeEl.style.opacity = "0"; };
+                window.addEventListener("pointermove", (e) => {
+                    const activeSim = window.__ACTIVE_HUB_SIM__ || "";
+                    if (activeSim !== "hub:domain-datascience" && activeSim !== "hub:contact") {
+                        hideProbe();
+                        return;
+                    }
+                    const hitEl = document.elementFromPoint && document.elementFromPoint(e.clientX, e.clientY);
+                    if (hitEl && hitEl.closest && hitEl.closest("a, button, .home-card, .home-domain-row, .home-list-item, .contact-card, .kw-editorial-col, .home-head, .section-head, .tags, .kw-eq-hud, .nav")) {
+                        hideProbe();
+                        return;
+                    }
+                    const W = window.innerWidth || 1440, H = window.innerHeight || 900;
+                    if (activeSim === "hub:domain-datascience") {
+                        const ds = window.__DS_READOUT__;
+                        const cx = W * 0.64, cy = H * 0.50, dsR = Math.min(W, H) * 0.32;
+                        const rNorm = (Math.hypot(e.clientX - cx, e.clientY - cy) / Math.max(40, dsR)) * 3.0;
+                        if (rNorm > 3.8) { hideProbe(); return; }
+                        const tDiff = ds && typeof ds.tDiff === "number" ? ds.tDiff : 0.45;
+                        probeEl.textContent = `‖x‖ = ${rNorm.toFixed(2)}σ · t = ${tDiff.toFixed(2)} · ∇log p_t`;
+                    } else {
+                        const cr = window.__CONTACT_READOUT__;
+                        if (!cr || !Number.isFinite(cr.earthR)) { hideProbe(); return; }
+                        const rE = Math.hypot(e.clientX - cr.earthX, e.clientY - cr.earthY) / Math.max(20, cr.earthR);
+                        if (rE > 4.2) { hideProbe(); return; }
+                        const deg = ((Math.atan2(cr.earthY - e.clientY, e.clientX - cr.earthX) * 180 / Math.PI) % 360 + 360) % 360;
+                        probeEl.textContent = `r = ${rE.toFixed(2)} R⊕ · θ = ${deg.toFixed(0)}° · LST ${cr.spinDeg.toFixed(1)}°`;
+                    }
+                    probeEl.style.transform = `translate3d(${Math.round(e.clientX + 14)}px, ${Math.round(e.clientY - 18)}px, 0)`;
+                    probeEl.style.opacity = "1";
+                }, { passive: true });
+                document.addEventListener("pointerleave", hideProbe);
+                window.addEventListener("blur", hideProbe);
+            }
         }
     };
     KW.initSectionEquationHuds = initSectionEquationHuds;
@@ -3549,6 +4090,7 @@ const initNavSim = (c) => {
         };
 
         let raf = 0;
+        let lastEqSimKey = "";
         const loop = (now) => {
             raf = requestAnimationFrame(loop);
             if (document.hidden) return;
@@ -3564,6 +4106,11 @@ const initNavSim = (c) => {
                 (activeSec && activeSec.id === "intro" ? "hub:intro" :
                  activeSec && activeSec.id === "about-contact" ? "hub:contact" :
                  activeSec && activeSec.id && activeSec.id.startsWith("domain-") ? "hub:" + activeSec.id : "");
+            if (simKey !== lastEqSimKey) {
+                lastEqSimKey = simKey;
+                window.__ACTIVE_HUB_SIM__ = simKey;
+                if (typeof window.__CLEAR_SECTION_EQ__ === "function") window.__CLEAR_SECTION_EQ__();
+            }
             overlay.draw(now * 0.001, {
                 ox: 0, oy: 0,
                 laniakeaAlpha: laniakeaVisibility(),
@@ -3628,7 +4175,9 @@ const initNavSim = (c) => {
             const idParam = u.searchParams.get("id");
             const p = pParam
                 ? SITE.projects.find((x) => x.id === pParam)
-                : (idParam !== null && idParam !== "" && Number.isInteger(Number(idParam)) ? SITE.projects[Number(idParam)] : null);
+                : (idParam
+                    ? (SITE.projects.find((x) => x.id === idParam) || (Number.isInteger(Number(idParam)) ? SITE.projects[Number(idParam)] : null))
+                    : null);
             if (p) {
                 D.dataset.domain = p.domain;
                 KW.refresh();
@@ -3701,62 +4250,6 @@ const initNavSim = (c) => {
         }
         if (!window.hyperspaceJourney && typeof window.HyperspaceJourneyController === "function") {
             window.hyperspaceJourney = KW.hyperspaceJourney = new window.HyperspaceJourneyController();
-        }
-        // Align spacecraft nose & bank with local conformal field tangent on #domain-math + subtle thruster wake
-        if (window.SpacecraftController && !window.SpacecraftController.__kwMathFieldPatched) {
-            window.SpacecraftController.__kwMathFieldPatched = true;
-            const origDockPose = window.SpacecraftController.prototype.getEntryDockingPose;
-            const origUpdate = window.SpacecraftController.prototype.update;
-            if (typeof origDockPose === "function") {
-                window.SpacecraftController.prototype.getEntryDockingPose = function (sectionId, time) {
-                    const pose = origDockPose.call(this, sectionId, time);
-                    if (pose && (sectionId === "domain-math" || sectionId === "math") && pose.position && pose.lookAt && pose.velocity) {
-                        // Position spacecraft in the open lower-left/center corridor below the #domain-math HUD/CTA
-                        const t = Number(time) || 0;
-                        const wm = 0.24;
-                        const px = -1.6 + 2.4 * Math.sin(wm * t);
-                        const py = -7.6 + 0.9 * Math.sin(2.0 * wm * t + 0.5);
-                        const pz = -22.0 + 2.0 * Math.cos(wm * t);
-                        const vx = 2.4 * wm * Math.cos(wm * t);
-                        const vy = 0.9 * 2.0 * wm * Math.cos(2.0 * wm * t + 0.5);
-                        const vz = -2.0 * wm * Math.sin(wm * t);
-                        pose.position.set(px, py, pz);
-                        pose.velocity.set(vx, vy, vz);
-
-                        const dx = px - 1.75;
-                        const dy = py;
-                        let tx = dx * dx - dy * dy;
-                        let ty = 2.0 * dx * dy;
-                        if (tx * vx + ty * vy < 0) {
-                            tx = -tx;
-                            ty = -ty;
-                        }
-                        const tz = vz * 0.35;
-                        const len = Math.hypot(tx, ty, tz) || 1;
-                        pose.lookAt.set(
-                            px + (tx / len) * 6.0,
-                            py + (ty / len) * 6.0,
-                            pz + (tz / len) * 6.0
-                        );
-                        const fieldAngle = Math.atan2(ty, tx);
-                        pose.roll = -0.10 * Math.sin(wm * t) + 0.16 * Math.sin(fieldAngle);
-                    }
-                    return pose;
-                };
-            }
-            if (typeof origUpdate === "function") {
-                window.SpacecraftController.prototype.update = function (dt, state) {
-                    const isMath = D.dataset.domain === "math" || (window.STAGE_MANAGER && typeof window.STAGE_MANAGER.getActiveKey === "function" && window.STAGE_MANAGER.getActiveKey() === "hub:domain-math");
-                    if (isMath && state && typeof state.thrusterPower === "number" && state.thrusterPower <= 0.12) {
-                        const prevPower = state.thrusterPower;
-                        state.thrusterPower = 0.34;
-                        origUpdate.call(this, dt, state);
-                        state.thrusterPower = prevPower;
-                        return;
-                    }
-                    origUpdate.call(this, dt, state);
-                };
-            }
         }
         if (window.hyperspaceJourney && typeof window.hyperspaceJourney.syncToCurrentPage === "function") {
             window.hyperspaceJourney.syncToCurrentPage();

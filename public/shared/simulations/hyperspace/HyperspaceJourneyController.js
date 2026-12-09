@@ -14,19 +14,19 @@
     "use strict";
 
     var TIMELINE = {
-        DEPARTURE_END: 1.8,
-        SPOOL_START: 1.8,
-        SPOOL_END: 2.5,
-        IGNITION_END: 3.5,
-        SWAP_AT: 5.0,
-        TUNNEL_END: 6.5,
-        DROPOUT_END: 7.8,
-        SNAP_AT: 8.0,
-        SHOCKWAVE_END: 8.3,
-        HANDOFF_START: 9.0,
-        UI_FADE_START: 9.5,
-        UI_FADE_END: 11.5,
-        TOTAL: 12.0
+        DEPARTURE_END: 0.95,
+        SPOOL_START: 0.95,
+        SPOOL_END: 1.35,
+        IGNITION_END: 1.85,
+        SWAP_AT: 2.65,
+        TUNNEL_END: 3.55,
+        DROPOUT_END: 4.15,
+        SNAP_AT: 4.15,
+        SHOCKWAVE_END: 4.62,
+        HANDOFF_START: 4.55,
+        UI_FADE_START: 4.80,
+        UI_FADE_END: 5.60,
+        TOTAL: 5.80
     };
 
     var HUB_SECTION_IDS = [
@@ -149,20 +149,20 @@
     function normalizeDomainKey(sectionId) {
         var s = String(sectionId || "").toLowerCase();
         if (s === "intro" || s === "hub" || s === "hub:intro") return "intro";
-        if (s.indexOf("math") !== -1) return "math";
-        if (s.indexOf("physics") !== -1) return "physics";
-        if (s.indexOf("datascience") !== -1) return "datascience";
+        if (s === "projects" || s.indexOf("physics") !== -1) return "physics";
+        if (s === "domains" || s.indexOf("math") !== -1) return "math";
+        if (s === "papers-courses" || s.indexOf("datascience") !== -1) return "datascience";
         if (s.indexOf("quant") !== -1) return "quant";
         if (s.indexOf("cs") !== -1) return "cs";
-        if (s.indexOf("contact") !== -1) return "contact";
+        if (s === "about-contact" || s.indexOf("contact") !== -1) return "contact";
         return "intro";
     }
 
     /**
-     * Pure deterministic evaluation of the 12-second hyperspace timeline
-     * including strict t=1.8s spool gate, departing fly-past (0-2.5s),
-     * midpoint swap at 5.0s, tunnel dropout (6.5-7.8s), deceleration snap at 8.0s,
-     * shockwave (8.0-8.3s), orbital handoff (9.0-12.0s), and UI fade-in (9.5-11.5s).
+     * Pure deterministic evaluation of the 5.8-second balanced cinematic hyperspace timeline:
+     * alignment (0-0.95s), bokeh spool & ignition (0.95-1.85s), tunnel & midpoint swap (1.85-3.55s),
+     * tunnel dropout & pupil emergence (3.55-4.15s), deceleration snap & full-screen fibrous
+     * shockwave (4.15-4.62s), orbital handoff (4.55-5.80s), and UI fade-in (4.80-5.60s).
      */
     function evaluateTimeline(tRaw, opts, out) {
         var t = clamp(Number(tRaw) || 0.0, 0.0, TIMELINE.TOTAL);
@@ -174,6 +174,8 @@
         var postSnapThinning = 0.0;
         var starDriftSpeed = 0.0;
         var starOpacity = 0.0;
+        var bokehIntensity = 0.0;
+        var bokehSpeed = 0.0;
         var thrusterPower = 0.0;
         var tunnelRimIntensity = 0.0;
         var domainLightIntensity = 0.0;
@@ -183,50 +185,59 @@
         var vibrationAmp = 0.0;
         var shouldSwap = t >= TIMELINE.SWAP_AT;
         var tunnelDropout = smoothstep(TIMELINE.TUNNEL_END, TIMELINE.DROPOUT_END, t);
-        var midSwap = smoothstep(TIMELINE.SWAP_AT - 0.15, TIMELINE.SWAP_AT + 0.15, t);
+        var midSwap = smoothstep(TIMELINE.SWAP_AT - 0.12, TIMELINE.SWAP_AT + 0.12, t);
 
-        // Volumetric simulation ingress (Departing Fly-Past -> Midpoint Pre-Position -> Phase 5 Emergence -> Phase 6 Penetration)
+        // Volumetric simulation ingress (Departing Fly-Past -> Midpoint Pre-Position -> Phase 5 Emergence -> Phase 6 Lock-in)
         var simZ = 0.0;
         var simScale = 1.0;
         var simOpacity = 0.0;
         if (t < TIMELINE.SPOOL_END) {
-            // 0.0s - 2.5s: Departing Fly-Past (+Z rush past camera, dissolving into pitch-black)
+            // 0.0s - 1.35s: Departing Fly-Past (+Z drift past camera, dissolving into pitch-black)
             var uFly = clamp(t / TIMELINE.SPOOL_END, 0.0, 1.0);
-            simZ = 65.0 * uFly * uFly * uFly;
-            simScale = 1.0 + 0.35 * uFly * uFly;
-            simOpacity = 1.0 - smoothstep(0.0, 0.92, uFly);
+            var isCustomFrom = opts && opts.fromCustomStage;
+            if (isCustomFrom) {
+                // Fast clean fade-out over 0.72s before the quad approaches the camera plane
+                var uCustom = clamp(t / 0.72, 0.0, 1.0);
+                simZ = 5.2 * uCustom * uCustom;
+                simScale = 1.0 + 0.14 * uCustom;
+                simOpacity = 1.0 - smoothstep(0.0, 1.0, uCustom);
+            } else {
+                simZ = 65.0 * uFly * uFly * uFly;
+                simScale = 1.0 + 0.35 * uFly * uFly;
+                simOpacity = 1.0 - smoothstep(0.0, 0.92, uFly);
+            }
         } else if (t < TIMELINE.SWAP_AT) {
             simZ = 65.0;
             simScale = 1.35;
             simOpacity = 0.0;
         } else if (t < TIMELINE.TUNNEL_END) {
-            // 5.0s - 6.5s: Midpoint Pre-Position behind opaque tunnel
+            // 2.65s - 3.55s: Midpoint Pre-Position behind opaque tunnel
             simZ = -180.0;
-            simScale = 0.25;
+            simScale = 0.22;
             simOpacity = 0.0;
         } else if (t < TIMELINE.DROPOUT_END) {
-            // 6.5s - 7.8s: Phase 5 Tunnel Dropout & Dest Sim Emergence (z=-180->-45, s=0.25->0.85, a=0->0.75)
+            // 3.55s - 4.15s: Phase 5 Tunnel Dropout & Dest Sim Emergence (z=-180->-40, s=0.22->0.85, a=0->0.80)
             var uPupil = clamp((t - TIMELINE.TUNNEL_END) / (TIMELINE.DROPOUT_END - TIMELINE.TUNNEL_END), 0.0, 1.0);
             var sPupil = smoothstep(0.0, 1.0, uPupil);
-            simZ = lerp(-180.0, -45.0, sPupil);
-            simScale = lerp(0.25, 0.85, sPupil);
-            simOpacity = lerp(0.0, 0.75, sPupil);
+            simZ = lerp(-180.0, -40.0, sPupil);
+            simScale = lerp(0.22, 0.85, sPupil);
+            simOpacity = lerp(0.0, 0.80, sPupil);
         } else if (t < TIMELINE.HANDOFF_START) {
-            // 7.8s - 9.0s: Phase 6 Physical Penetration (z=-45->0, s=0.85->1, a=0.75->1)
+            // 4.15s - 4.55s: Phase 6 Physical Penetration (z=-40->0, s=0.85->1, a=0.80->1)
             var uPen = clamp((t - TIMELINE.DROPOUT_END) / (TIMELINE.HANDOFF_START - TIMELINE.DROPOUT_END), 0.0, 1.0);
             var qPen = quinticEaseOut(uPen);
-            simZ = lerp(-45.0, 0.0, qPen);
+            simZ = lerp(-40.0, 0.0, qPen);
             simScale = lerp(0.85, 1.0, qPen);
-            simOpacity = lerp(0.75, 1.0, qPen);
+            simOpacity = lerp(0.80, 1.0, qPen);
         } else {
-            // 9.0s - 12.0s: Phase 7 Docked Destination Simulation
+            // 4.55s - 5.80s: Phase 7 Docked Destination Simulation
             simZ = 0.0;
             simScale = 1.0;
             simOpacity = 1.0;
         }
 
         if (t < TIMELINE.DEPARTURE_END) {
-            // 0.0s - 1.8s: Phase 1 Dynamic Alignment Arc (FOV=60, thruster=0, Layer B culled)
+            // 0.00s - 0.95s: Phase 1 Dynamic Alignment Arc (FOV=60, Layer B culled)
             phase = "departure";
             var u0 = t / TIMELINE.DEPARTURE_END;
             fov = 60.0;
@@ -234,45 +245,53 @@
             tunnelIntensity = 0.0;
             starDriftSpeed = 0.0;
             starOpacity = 0.0;
-            thrusterPower = 0.0;
+            bokehIntensity = 0.0;
+            bokehSpeed = 0.0;
+            thrusterPower = 0.08;
             tunnelRimIntensity = 0.0;
             domainLightIntensity = 1.0 - smoothstep(0.0, 0.85, u0);
-            uiOpacity = 1.0 - smoothstep(0.0, 0.50, u0);
+            uiOpacity = 1.0 - smoothstep(0.0, 0.38, t);
         } else if (t < TIMELINE.SPOOL_END) {
-            // 1.8s - 2.5s: Phase 2 Engine Spool (FOV 60 -> 52 cubic ease-in-out)
+            // 0.95s - 1.35s: Phase 2 Engine Spool & Bokeh Rush (FOV 60 -> 52)
             phase = "spool";
             var u1 = (t - TIMELINE.SPOOL_START) / (TIMELINE.SPOOL_END - TIMELINE.SPOOL_START);
             var s1 = smoothstep(0.0, 1.0, u1);
             fov = lerp(60.0, 52.0, s1);
-            thrusterPower = lerp(0.0, 0.75, s1);
-            starDriftSpeed = lerp(0.0, 2.0, s1);
+            thrusterPower = lerp(0.08, 0.80, s1);
+            starDriftSpeed = lerp(0.0, 4.0, s1);
             stretchLength = 0.0;
             tunnelIntensity = 0.0;
-            starOpacity = lerp(0.0, 0.5, s1);
+            starOpacity = lerp(0.0, 0.65, s1);
+            bokehIntensity = s1;
+            bokehSpeed = lerp(12.0, 68.0, u1);
             uiOpacity = 0.0;
         } else if (t < TIMELINE.IGNITION_END) {
-            // 2.5s - 3.5s: Phase 3 Laser Rod Ignition (FOV 52 -> 78, stretch rods active against #000000)
+            // 1.35s - 1.85s: Phase 3 Laser Rod Ignition & Peak Bokeh Cluster Fly-Past (FOV 52 -> 82)
             phase = "ignition";
             var u2 = (t - TIMELINE.SPOOL_END) / (TIMELINE.IGNITION_END - TIMELINE.SPOOL_END);
             var s2 = smoothstep(0.0, 1.0, u2);
-            fov = lerp(52.0, 78.0, s2);
-            stretchLength = 0.25 + (38.0 - 0.25) * Math.pow(u2, 1.55);
-            thrusterPower = lerp(0.75, 1.0, s2);
-            starDriftSpeed = lerp(2.0, 16.0, u2 * u2);
+            fov = lerp(52.0, 82.0, s2);
+            stretchLength = 0.25 + (42.0 - 0.25) * Math.pow(u2, 1.55);
+            thrusterPower = lerp(0.80, 1.0, s2);
+            starDriftSpeed = lerp(4.0, 22.0, u2 * u2);
             vibrationAmp = 0.032 * s2;
             tunnelIntensity = 0.0;
-            starOpacity = lerp(0.5, 1.0, smoothstep(0.0, 0.45, u2));
+            starOpacity = lerp(0.65, 1.0, smoothstep(0.0, 0.45, u2));
+            bokehIntensity = 1.0;
+            bokehSpeed = lerp(68.0, 145.0, u2);
             uiOpacity = 0.0;
         } else if (t < TIMELINE.TUNNEL_END) {
-            // 3.5s - 6.5s: Phase 4 Layer B Tunnel (uTunnelIntensity 0->1, FOV->94, swap at 5.0s)
+            // 1.85s - 3.55s: Phase 4 Layer B Tunnel (uTunnelIntensity 0->1, FOV->94, swap at 2.65s)
             phase = "tunnel";
             var u3 = (t - TIMELINE.IGNITION_END) / (TIMELINE.TUNNEL_END - TIMELINE.IGNITION_END);
-            fov = lerp(78.0, 94.0, smoothstep(0.0, 0.25, u3)) + Math.exp(-Math.pow((t - TIMELINE.SWAP_AT) * 2.2, 2)) * 2.5;
-            tunnelIntensity = smoothstep(0.0, 0.18, u3);
-            tunnelRimIntensity = smoothstep(0.0, 0.20, u3);
-            stretchLength = lerp(38.0, 52.0, smoothstep(0.0, 0.25, u3));
+            fov = lerp(82.0, 94.0, smoothstep(0.0, 0.22, u3)) + Math.exp(-Math.pow((t - TIMELINE.SWAP_AT) * 3.0, 2)) * 2.5;
+            tunnelIntensity = smoothstep(0.0, 0.16, u3);
+            tunnelRimIntensity = smoothstep(0.0, 0.18, u3);
+            stretchLength = lerp(42.0, 54.0, smoothstep(0.0, 0.22, u3));
             thrusterPower = 1.0;
-            starDriftSpeed = 18.0;
+            starDriftSpeed = 24.0;
+            bokehIntensity = 1.0 - smoothstep(TIMELINE.IGNITION_END, TIMELINE.IGNITION_END + 0.30, t);
+            bokehSpeed = 145.0;
             var maxBuffet = 1.8 * Math.PI / 180.0;
             var n = 0.55 * Math.sin(t * 7.3) + 0.30 * Math.sin(t * 17.9 + 1.2) + 0.15 * Math.sin(t * 31.1 + 2.7);
             rollBuffetRad = maxBuffet * n * smoothstep(0.0, 0.16, u3);
@@ -280,54 +299,44 @@
             starOpacity = 1.0;
             uiOpacity = 0.0;
         } else if (t < TIMELINE.DROPOUT_END) {
-            // 6.5s - 7.8s: Phase 5 Tunnel Dropout (1->0 over 350ms, dest sim z=-180->-45)
+            // 3.55s - 4.15s: Phase 5 Tunnel Dropout (1->0, dest sim z=-180->-40)
             phase = "dropout";
             var u4 = (t - TIMELINE.TUNNEL_END) / (TIMELINE.DROPOUT_END - TIMELINE.TUNNEL_END);
             fov = 94.0;
-            tunnelIntensity = 1.0 - smoothstep(TIMELINE.DROPOUT_END - 0.35, TIMELINE.DROPOUT_END, t);
+            tunnelIntensity = 1.0 - smoothstep(TIMELINE.TUNNEL_END, TIMELINE.DROPOUT_END - 0.03, t);
             tunnelRimIntensity = 1.0;
             thrusterPower = 1.0 - smoothstep(0.0, 0.85, u4);
-            stretchLength = lerp(52.0, 40.0, u4);
-            starDriftSpeed = lerp(18.0, 12.0, u4);
+            stretchLength = lerp(54.0, 40.0, u4);
+            starDriftSpeed = lerp(24.0, 14.0, u4);
             var decay = 1.0 - smoothstep(0.0, 0.70, u4);
             rollBuffetRad = (1.8 * Math.PI / 180.0) * decay * Math.sin(t * 7.3);
             vibrationAmp = 0.042 * (1.0 - smoothstep(0.0, 0.80, u4));
             starOpacity = 1.0;
             uiOpacity = 0.0;
         } else if (t < TIMELINE.HANDOFF_START) {
-            // 7.8s - 9.0s: Phase 6 Deceleration Snap at t=8.0s (FOV 94->60 quintic over 140ms, 40% star density, lurch to z=-22, shockwave 8.0-8.3s)
+            // 4.15s - 4.55s: Phase 6 Deceleration Snap at t=4.15s (FOV 94->60 quintic over 140ms, 40% star density, lurch, shockwave 4.15-4.62s)
             phase = "snap";
             tunnelIntensity = 0.0;
             thrusterPower = 0.0;
             starOpacity = 1.0;
             uiOpacity = 0.0;
-            if (t < TIMELINE.SNAP_AT) {
-                fov = 94.0;
-                stretchLength = 40.0;
-                postSnapThinning = 0.0;
-                starDriftSpeed = 12.0;
-                starOpacity = 1.0;
-                tunnelRimIntensity = 1.0;
-            } else {
-                var uFovSnap = clamp((t - TIMELINE.SNAP_AT) / 0.14, 0.0, 1.0);
-                var uSnap = clamp((t - TIMELINE.SNAP_AT) / (TIMELINE.HANDOFF_START - TIMELINE.SNAP_AT), 0.0, 1.0);
-                var lurchEnv = quinticEaseOut(clamp(uSnap / 0.14, 0.0, 1.0)) * (1.0 - smoothstep(0.14, 1.0, uSnap));
-                fov = lerp(94.0, 60.0, quinticEaseOut(uFovSnap));
-                stretchLength = 0.0;
-                postSnapThinning = 1.0;
-                lurchZ = -14.0 * lurchEnv;
-                starDriftSpeed = 0.45;
-                starOpacity = lerp(1.0, 0.55, smoothstep(0.25, 1.0, uSnap));
-                tunnelRimIntensity = 1.0;
-            }
+            var uFovSnap = clamp((t - TIMELINE.SNAP_AT) / 0.14, 0.0, 1.0);
+            var uSnap = clamp((t - TIMELINE.SNAP_AT) / (TIMELINE.HANDOFF_START - TIMELINE.SNAP_AT), 0.0, 1.0);
+            var lurchEnv = quinticEaseOut(clamp(uSnap / 0.35, 0.0, 1.0)) * (1.0 - smoothstep(0.35, 1.0, uSnap));
+            fov = lerp(94.0, 60.0, quinticEaseOut(uFovSnap));
+            stretchLength = 0.0;
+            postSnapThinning = 1.0;
+            lurchZ = -14.0 * lurchEnv;
+            starDriftSpeed = 0.45;
+            starOpacity = lerp(1.0, 0.55, smoothstep(0.25, 1.0, uSnap));
+            tunnelRimIntensity = 1.0;
         } else {
-            // 9.0s - 12.0s: Phase 7 Osculating Orbital Handoff (rim 1->0, domain light 0->1, UI fade 9.5s-11.5s)
+            // 4.55s - 5.80s: Phase 7 Osculating Orbital Handoff (rim 1->0, domain light 0->1, UI fade 4.80s-5.60s)
             phase = "handoff";
             var u6 = clamp((t - TIMELINE.HANDOFF_START) / (TIMELINE.TOTAL - TIMELINE.HANDOFF_START), 0.0, 1.0);
             fov = 60.0;
             stretchLength = 0.0;
             tunnelIntensity = 0.0;
-            shockwaveProgress = 0.0;
             postSnapThinning = 1.0;
             starDriftSpeed = lerp(0.35, 0.0, smoothstep(0.0, 0.75, u6));
             starOpacity = lerp(0.55, 0.0, smoothstep(0.0, 0.75, u6));
@@ -337,12 +346,12 @@
             thrusterPower = 0.08 * smoothstep(0.25, 1.0, u6);
         }
 
-        // Exit shockwave ring (8.0s - 8.3s)
+        // Full-screen fibrous exit shockwave ring (4.15s - 4.62s)
         shockwaveProgress = (t >= TIMELINE.SNAP_AT && t <= TIMELINE.SHOCKWAVE_END)
             ? clamp((t - TIMELINE.SNAP_AT) / (TIMELINE.SHOCKWAVE_END - TIMELINE.SNAP_AT), 0.0, 1.0)
             : 0.0;
 
-        // Smooth warp factor [0, 1] for Layer A dimming & blueshift in gpu-thread.js
+        // Smooth warp factor [0, 1] for Layer A dimming & blueshift
         var warpFactor = clamp(Math.max(tunnelIntensity, Math.min(1.0, stretchLength / 40.0)), 0.0, 1.0);
         if (t >= TIMELINE.SNAP_AT) {
             var postSnapWarp = 1.0 - smoothstep(TIMELINE.SNAP_AT, TIMELINE.HANDOFF_START, t);
@@ -361,6 +370,8 @@
         res.postSnapThinning = postSnapThinning;
         res.starDriftSpeed = starDriftSpeed;
         res.starOpacity = starOpacity;
+        res.bokehIntensity = bokehIntensity;
+        res.bokehSpeed = bokehSpeed;
         res.warpFactor = warpFactor;
         res.thrusterPower = thrusterPower;
         res.tunnelRimIntensity = tunnelRimIntensity;
@@ -415,7 +426,7 @@
         this._smoothPtrY = 0.0;
 
         // Reusable scratch structures for zero per-frame allocations in _stepFrame
-        this._timelineOpts = { fromPage0: true, toPage0: false };
+        this._timelineOpts = { fromPage0: true, toPage0: false, fromCustomStage: false };
         this._timelineOut = {};
         this._parallax = { x: 0.0, y: 0.0 };
         this._resolution = { x: 1280, y: 720 };
@@ -429,6 +440,10 @@
             postSnapThinning: 0.0,
             starDriftSpeed: 0.0,
             starOpacity: 0.0,
+            bokehIntensity: 0.0,
+            bokehSpeed: 0.0,
+            accentColor: 0x38bdf8,
+            accentMix: 0.24,
             parallax: this._parallax,
             resolution: this._resolution
         };
@@ -796,13 +811,42 @@
         this._setSimIngress(0.0, 1.0, 1.0);
 
         if (idx === 0) {
-            // Page 0 (Laniakea): Layer B culled at rest; spacecraft, tunnel & shockwave hidden
-            this._setOverlayVisibility(true, false, false);
-            this._ensureLoop();
-        } else {
-            // Sections 1..6: Layer B culled at rest; spacecraft orbits
+            // Page 0 (Laniakea): Layer B culled at rest; spacecraft orbits Laniakea outer basin
             this._setOverlayVisibility(true, false, true);
             this._ensureLoop();
+            this._scheduleIdlePrecompile();
+        } else {
+            // Sections 1..4: Layer B culled at rest; spacecraft orbits
+            this._setOverlayVisibility(true, false, true);
+            this._ensureLoop();
+        }
+    };
+
+    HyperspaceJourneyController.prototype._scheduleIdlePrecompile = function () {
+        if (this._idlePrecompileScheduled || this._disposed) return;
+        this._idlePrecompileScheduled = true;
+        var self = this;
+        var keys = ["hub:domain-physics", "hub:domain-math"];
+        var i = 0;
+        var step = function () {
+            if (self._disposed || self.isTransitioning || i >= keys.length) return;
+            var sm = self._getStageManager();
+            if (sm && typeof sm.precompile === "function") {
+                sm.precompile(keys[i]);
+            }
+            i++;
+            if (i < keys.length) {
+                if (typeof requestIdleCallback === "function") {
+                    requestIdleCallback(step, { timeout: 1500 });
+                } else {
+                    setTimeout(step, 400);
+                }
+            }
+        };
+        if (typeof requestIdleCallback === "function") {
+            requestIdleCallback(step, { timeout: 1800 });
+        } else {
+            setTimeout(step, 900);
         }
     };
 
@@ -846,20 +890,20 @@
             return true;
         }
 
-        // Live State-Capture Departure: NEVER hard-reset spacecraft to center!
-        if (this.fromIndex === 0) {
-            // Departing Page 0 (dormant): enter smoothly from lower frame
-            this._departurePos = { x: 0.0, y: -4.5, z: -14.0 };
-            this._departureVel = { x: 0.0, y: 2.2, z: 1.5 };
-            this._departureQuat = this._computeLookAtQuat(this._departurePos, this._launchAnchor);
-            if (this.spacecraft && typeof this.spacecraft.setPoseQuat === "function") {
-                this.spacecraft.setPoseQuat(this._departurePos, this._departureQuat, 0.0, 0.0, this._departureVel);
-            }
-        } else if (this.spacecraft && typeof this.spacecraft.getKinematics === "function") {
+        // Live State-Capture Departure: bank smoothly from live orbital pose on every section (including #intro)
+        if (this.spacecraft && this.spacecraft.group && this.spacecraft.group.visible && typeof this.spacecraft.getKinematics === "function") {
             var kin = this.spacecraft.getKinematics();
             this._departurePos = { x: kin.position.x, y: kin.position.y, z: kin.position.z };
             this._departureVel = { x: kin.velocity.x, y: kin.velocity.y, z: kin.velocity.z };
             this._departureQuat = { x: kin.quaternion.x, y: kin.quaternion.y, z: kin.quaternion.z, w: kin.quaternion.w };
+        } else if (this.fromIndex === 0 && this.spacecraft && typeof this.spacecraft.getEntryDockingPose === "function") {
+            var initDock = this.spacecraft.getEntryDockingPose("laniakea", this._orbitTime);
+            this._departurePos = { x: initDock.position.x, y: initDock.position.y, z: initDock.position.z };
+            this._departureVel = { x: initDock.velocity.x, y: initDock.velocity.y, z: initDock.velocity.z };
+            this._departureQuat = this._computeLookAtQuat(this._departurePos, initDock.lookAt);
+            if (typeof this.spacecraft.setPoseQuat === "function") {
+                this.spacecraft.setPoseQuat(this._departurePos, this._departureQuat, initDock.roll || 0.0, 0.0, this._departureVel);
+            }
         } else if (this.spacecraft) {
             var p = this.spacecraft.group.position;
             var q = this.spacecraft.group.quaternion;
@@ -873,6 +917,9 @@
 
         if (typeof document !== "undefined" && document.documentElement) {
             document.documentElement.classList.add("hyperspace-active");
+        }
+        if (typeof window !== "undefined" && typeof window.__CLEAR_SECTION_EQ__ === "function") {
+            window.__CLEAR_SECTION_EQ__();
         }
         this._setOverlayVisibility(true, true, true);
 
@@ -893,14 +940,18 @@
 
         var rootEl = typeof document !== "undefined" ? document.documentElement : null;
         if (rootEl) rootEl.classList.add("hyperspace-reduced-fade");
+        if (typeof window !== "undefined" && typeof window.__CLEAR_SECTION_EQ__ === "function") {
+            window.__CLEAR_SECTION_EQ__();
+        }
         this._setUiOpacity(0.0);
         this._setSimIngress(0.0, 1.0, 0.0);
 
         this._reducedTimerA = setTimeout(function () {
             self._reducedTimerA = 0;
             self._executeMidpointSwap(true);
-            if (self.spacecraft && targetIdx > 0 && typeof self.spacecraft.getEntryDockingPose === "function") {
-                var dockPose = self.spacecraft.getEntryDockingPose(self._getSectionId(targetIdx), self._orbitTime);
+            if (self.spacecraft && typeof self.spacecraft.getEntryDockingPose === "function") {
+                var dockKey = self._getSectionSimKey(targetIdx) || self._getSectionId(targetIdx);
+                var dockPose = self.spacecraft.getEntryDockingPose(dockKey, self._orbitTime);
                 self.spacecraft.setPose(dockPose.position, dockPose.lookAt, dockPose.roll || 0.0, 0.0, dockPose.velocity);
             }
             self._setUiOpacity(1.0);
@@ -934,9 +985,9 @@
             }
         }
 
-        // Pre-position destination simulation behind opaque tunnel at z=-180, scale=0.25, opacity=0
+        // Pre-position destination simulation behind opaque tunnel at z=-180, scale=0.22, opacity=0
         if (!isReduced) {
-            this._setSimIngress(-180.0, 0.25, 0.0);
+            this._setSimIngress(-180.0, 0.22, 0.0);
         }
 
         var sm = this._getStageManager();
@@ -991,8 +1042,8 @@
         }
 
         if (this.currentIndex === 0) {
-            // Returned to Page 0 (Laniakea): Layer B culled at rest; spacecraft/tunnel/shockwave hidden
-            this._setOverlayVisibility(true, false, false);
+            // Returned to Page 0 (Laniakea): Layer B culled at rest; keep spacecraft orbiting Laniakea
+            this._setOverlayVisibility(true, false, true);
             this._ensureLoop();
         } else {
             // Docked in destination sector: Layer B culled at rest; keep orbiting spacecraft
@@ -1032,11 +1083,14 @@
             this.jumpTime += dt;
             this._timelineOpts.fromPage0 = this.fromIndex === 0;
             this._timelineOpts.toPage0 = this.targetIndex === 0;
+            var smCheck = this._getStageManager();
+            var fromSimKey = this._getSectionSimKey(this.fromIndex);
+            this._timelineOpts.fromCustomStage = Boolean(smCheck && typeof smCheck.hasCustomStage === "function" && smCheck.hasCustomStage(fromSimKey));
             var st = evaluateTimeline(this.jumpTime, this._timelineOpts, this._timelineOut);
             this.warpFactor = st.warpFactor;
 
-            // Pre-compile destination custom 3D stage shaders during t = 1.0s-2.5s warp entry
-            if (st.t >= 1.0 && st.t <= 2.5 && !this._stagePrecompiled) {
+            // Pre-compile destination custom 3D stage shaders during t = 0.45s-1.20s warp entry
+            if (st.t >= 0.45 && st.t <= 1.20 && !this._stagePrecompiled) {
                 this._stagePrecompiled = true;
                 var smPre = this._getStageManager();
                 if (smPre && typeof smPre.precompile === "function") {
@@ -1044,7 +1098,7 @@
                 }
             }
 
-            // Exact midpoint DOM & simulation hot-swap at t = 5.0s
+            // Exact midpoint DOM & simulation hot-swap at t = 2.65s
             if (st.shouldSwap && !this._midpointSwapped) {
                 this._executeMidpointSwap(false);
             }
@@ -1063,7 +1117,11 @@
             this._setSimIngress(st.simZ, st.simScale, st.simOpacity);
             this._setUiOpacity(st.uiOpacity);
 
-            // Update Layer A / B / C hyperspace shader engine
+            var destSimOrId = this._getSectionSimKey(this.targetIndex) || this._getSectionId(this.targetIndex);
+            var destKey = normalizeDomainKey(destSimOrId);
+            var destColor = DOMAIN_COLORS[destKey] || DOMAIN_COLORS.intro;
+
+            // Update Layer A / B / C / D hyperspace shader engine
             if (this.engine) {
                 var eng = this._engineState;
                 eng.time = st.t;
@@ -1075,17 +1133,17 @@
                 eng.postSnapThinning = st.postSnapThinning;
                 eng.starDriftSpeed = st.starDriftSpeed;
                 eng.starOpacity = st.starOpacity;
+                eng.bokehIntensity = st.bokehIntensity;
+                eng.bokehSpeed = st.bokehSpeed;
+                eng.accentColor = destColor;
+                eng.accentMix = 0.24;
                 this.engine.update(dt, eng);
             }
 
             // Update Spacecraft pose & shaders
-            var destId = this._getSectionId(this.targetIndex);
-            var destKey = normalizeDomainKey(destId);
-            var destColor = DOMAIN_COLORS[destKey] || DOMAIN_COLORS.cs;
-
             if (this.spacecraft) {
                 if (st.t < TIMELINE.DEPARTURE_END) {
-                    // 0.0s - 1.8s: Dynamic Alignment Arc (Cubic Hermite pos + Quaternion Slerp + lateral-velocity bank)
+                    // 0.00s - 0.95s: Dynamic Alignment Arc (Cubic Hermite pos + Quaternion Slerp + lateral-velocity bank)
                     var uDep = clamp(st.t / TIMELINE.DEPARTURE_END, 0.0, 1.0);
                     var posDep = evalCubicHermite(
                         this._departurePos,
@@ -1121,46 +1179,38 @@
                     this._tmpPos.z = this._launchAnchor.z + st.lurchZ;
                     this.spacecraft.setPose(this._tmpPos, this._lookVanish, st.rollBuffetRad, 0.0, this._arrivalVel);
                 } else {
-                    // 9.0s - 12.0s: Osculating Cubic Hermite Spline Handoff
+                    // 4.55s - 5.80s: Osculating Cubic Hermite Spline Handoff into destination orbit (including #intro)
                     var handoffDur = TIMELINE.TOTAL - TIMELINE.HANDOFF_START;
                     var uHand = clamp((st.t - TIMELINE.HANDOFF_START) / handoffDur, 0.0, 1.0);
-                    var posHand, velHand, lookAtHand, rollHand = 0.0;
-                    if (destKey === "intro") {
-                        posHand = evalCubicHermite(this._arrivalPos, this._arrivalVel, this._awayPos, this._awayVel, uHand, handoffDur, this._tmpPos);
-                        velHand = evalCubicHermiteVelocity(this._arrivalPos, this._arrivalVel, this._awayPos, this._awayVel, uHand, handoffDur, this._tmpVel);
-                        lookAtHand = this._lookVanish;
-                    } else {
-                        var dock = this.spacecraft.getEntryDockingPose(destId, this._orbitTime);
-                        posHand = evalCubicHermite(
-                            this._arrivalPos,
-                            this._arrivalVel,
-                            dock.position,
-                            dock.velocity,
-                            uHand,
-                            handoffDur,
-                            this._tmpPos
-                        );
-                        velHand = evalCubicHermiteVelocity(
-                            this._arrivalPos,
-                            this._arrivalVel,
-                            dock.position,
-                            dock.velocity,
-                            uHand,
-                            handoffDur,
-                            this._tmpVel
-                        );
-                        var spd = Math.hypot(velHand.x, velHand.y, velHand.z) || 1.0;
-                        this._tmpTangentLook.x = posHand.x + (velHand.x / spd) * 8.0;
-                        this._tmpTangentLook.y = posHand.y + (velHand.y / spd) * 8.0;
-                        this._tmpTangentLook.z = posHand.z + (velHand.z / spd) * 8.0;
-                        var blendLook = smoothstep(0.55, 1.0, uHand);
-                        this._tmpLook.x = lerp(this._tmpTangentLook.x, dock.lookAt.x, blendLook);
-                        this._tmpLook.y = lerp(this._tmpTangentLook.y, dock.lookAt.y, blendLook);
-                        this._tmpLook.z = lerp(this._tmpTangentLook.z, dock.lookAt.z, blendLook);
-                        lookAtHand = this._tmpLook;
-                        rollHand = lerp(0.0, dock.roll || 0.0, smoothstep(0.0, 1.0, uHand));
-                    }
-                    this.spacecraft.setPose(posHand, lookAtHand, rollHand, 0.0, velHand);
+                    var dock = this.spacecraft.getEntryDockingPose(destSimOrId, this._orbitTime);
+                    var posHand = evalCubicHermite(
+                        this._arrivalPos,
+                        this._arrivalVel,
+                        dock.position,
+                        dock.velocity,
+                        uHand,
+                        handoffDur,
+                        this._tmpPos
+                    );
+                    var velHand = evalCubicHermiteVelocity(
+                        this._arrivalPos,
+                        this._arrivalVel,
+                        dock.position,
+                        dock.velocity,
+                        uHand,
+                        handoffDur,
+                        this._tmpVel
+                    );
+                    var spd = Math.hypot(velHand.x, velHand.y, velHand.z) || 1.0;
+                    this._tmpTangentLook.x = posHand.x + (velHand.x / spd) * 8.0;
+                    this._tmpTangentLook.y = posHand.y + (velHand.y / spd) * 8.0;
+                    this._tmpTangentLook.z = posHand.z + (velHand.z / spd) * 8.0;
+                    var blendLook = smoothstep(0.55, 1.0, uHand);
+                    this._tmpLook.x = lerp(this._tmpTangentLook.x, dock.lookAt.x, blendLook);
+                    this._tmpLook.y = lerp(this._tmpTangentLook.y, dock.lookAt.y, blendLook);
+                    this._tmpLook.z = lerp(this._tmpTangentLook.z, dock.lookAt.z, blendLook);
+                    var rollHand = lerp(0.0, dock.roll || 0.0, smoothstep(0.0, 1.0, uHand));
+                    this.spacecraft.setPose(posHand, this._tmpLook, rollHand, 0.0, velHand);
                 }
 
                 var cs = this._craftState;
@@ -1168,9 +1218,9 @@
                 cs.tunnelRimIntensity = st.tunnelRimIntensity;
                 cs.domainLightIntensity = st.domainLightIntensity;
                 cs.domainAmbientColor = destColor;
-                cs.thrusterPower = st.thrusterPower;
+                cs.thrusterPower = (destKey === "math" && st.t >= TIMELINE.HANDOFF_START) ? Math.max(st.thrusterPower, 0.34) : st.thrusterPower;
                 cs.sonarPulse = 0.0;
-                cs.enablePointerBanking = st.t >= TIMELINE.HANDOFF_START && destKey !== "intro";
+                cs.enablePointerBanking = st.t >= TIMELINE.HANDOFF_START;
                 this.spacecraft.update(dt, cs);
             }
             this._syncShipScreenPos(w, h);
@@ -1185,7 +1235,7 @@
             return;
         }
 
-        // Idle / Orbital Docking Loop (Layer B cylindrical warp volume strictly culled at rest; spacecraft orbits on sections 1..6)
+        // Idle / Orbital Docking Loop (Layer B cylindrical warp volume strictly culled at rest; spacecraft orbits on all 5 sections)
         this.warpFactor = 0.0;
         if (this.engine) {
             var idleEng = this._engineState;
@@ -1198,14 +1248,16 @@
             idleEng.postSnapThinning = 0.0;
             idleEng.starDriftSpeed = 0.0;
             idleEng.starOpacity = 0.0;
+            idleEng.bokehIntensity = 0.0;
+            idleEng.bokehSpeed = 0.0;
             this.engine.update(dt, idleEng);
         }
 
-        if (this.currentIndex > 0 && this.spacecraft) {
-            var curId = this._getSectionId(this.currentIndex);
-            var curKey = normalizeDomainKey(curId);
-            var curColor = DOMAIN_COLORS[curKey] || DOMAIN_COLORS.cs;
-            var dockPose = this.spacecraft.getEntryDockingPose(curId, this._orbitTime);
+        if (this.spacecraft) {
+            var curSimOrId = this._getSectionSimKey(this.currentIndex) || this._getSectionId(this.currentIndex);
+            var curKey = normalizeDomainKey(curSimOrId);
+            var curColor = DOMAIN_COLORS[curKey] || DOMAIN_COLORS.intro;
+            var dockPose = this.spacecraft.getEntryDockingPose(curSimOrId, this._orbitTime);
             var sonar = curKey === "contact"
                 ? Math.pow(Math.max(0.0, Math.sin(this._orbitTime * 1.45)), 8.0)
                 : 0.0;
@@ -1216,14 +1268,14 @@
             idleCraft.tunnelRimIntensity = 0.0;
             idleCraft.domainLightIntensity = 1.0;
             idleCraft.domainAmbientColor = curColor;
-            idleCraft.thrusterPower = 0.08;
+            idleCraft.thrusterPower = curKey === "math" ? 0.34 : 0.08;
             idleCraft.sonarPulse = sonar;
             idleCraft.enablePointerBanking = true;
             this.spacecraft.update(dt, idleCraft);
         }
         this._syncShipScreenPos(w, h);
 
-        if (this.currentIndex > 0 && this.renderer && this.scene && this.camera) {
+        if (this.renderer && this.scene && this.camera) {
             this.renderer.render(this.scene, this.camera);
         }
     };

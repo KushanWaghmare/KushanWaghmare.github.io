@@ -252,6 +252,17 @@
             const sigma2T = (DM && DM.sigma2) ? DM.sigma2(tDiff) : (tDiff * tDiff);
             const sigmaT = Math.sqrt(Math.max(1e-5, sigma2T));
 
+            if (typeof window !== "undefined") {
+                const shapeNames = ["Spiral Galaxy", "Trefoil Knot", "Torus Manifold"];
+                window.__DS_READOUT__ = {
+                    tDiff,
+                    alphaT,
+                    sigmaT,
+                    shapeIdx: this.shapeIdx,
+                    shapeName: shapeNames[this.shapeIdx] || "Manifold"
+                };
+            }
+
             const ptrX = (ctx && ctx.pointerX) || 0;
             const ptrY = (ctx && ctx.pointerY) || 0;
             const yaw = t * 0.22 + 0.34 * Math.sin(t * 0.11) + ptrX * 0.55;

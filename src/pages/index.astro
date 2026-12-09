@@ -1,5 +1,6 @@
 ---
 import fs from "node:fs";
+import Header from "../components/Header.astro";
 import "../styles/style.css";
 
 const dataCode = fs.readFileSync("public/shared/data.js", "utf8");
@@ -19,7 +20,7 @@ const topPapers = SITE.papers.slice(0, 3);
     <title>Kushan Waghmare · Portfolio</title>
     <meta name="description" content="Kushan Waghmare: Data Science and Quantitative Finance student at IIT Madras. Mathematics, physics, data science, quant finance and computer science projects." />
     <meta name="author" content="Kushan Waghmare" />
-    <meta name="theme-color" content="#000000" />
+    <meta name="theme-color" content="#05070e" />
     <link rel="canonical" href="https://kushanwaghmare.github.io/" />
     <meta property="og:title" content="Kushan Waghmare · Portfolio" />
     <meta property="og:description" content="Kushan Waghmare: Data Science and Quantitative Finance student at IIT Madras. Mathematics, physics, data science, quant finance and computer science projects." />
@@ -56,62 +57,48 @@ const topPapers = SITE.papers.slice(0, 3);
     <script defer src="/shared/simulations/laniakea/LaniakeaFormation.js?v=82"></script>
     <script defer src="/shared/simulations/math/MathFormations.js?v=82"></script>
     <script defer src="/shared/simulations/physics/PhysicsFormations.js?v=82"></script>
-    <script defer src="/shared/simulations/datascience/DataScienceFormation.js?v=82"></script>
+    <script defer src="/shared/simulations/datascience/DataScienceFormation.js?v=84"></script>
     <script defer src="/shared/simulations/quant/QuantCrystalFormation.js?v=82"></script>
     <script defer src="/shared/simulations/cs/QuantumCSFormation.js?v=82"></script>
-    <script defer src="/shared/simulations/contact/EarthMoonContactFormation.js?v=82"></script>
-    <script defer src="/shared/simulations/core/gpu-thread.js?v=82"></script>
+    <script defer src="/shared/simulations/contact/EarthMoonContactFormation.js?v=84"></script>
+    <script defer src="/shared/simulations/core/gpu-thread.js?v=83"></script>
     <!-- Hyperspace & Spacecraft Overlay Engine -->
     <script defer src="https://cdn.jsdelivr.net/npm/three@0.149.0/build/three.min.js"></script>
     <script defer src="https://cdn.jsdelivr.net/npm/three@0.147.0/examples/js/loaders/GLTFLoader.js"></script>
     <script defer src="https://cdn.jsdelivr.net/npm/three@0.147.0/examples/js/loaders/DRACOLoader.js"></script>
     <!-- Modular Section 3D Stages -->
-    <script defer src="/shared/simulations/stages/StageManager.js?v=82"></script>
-    <script defer src="/shared/simulations/stages/RiemannZetaStage.js?v=82"></script>
-    <script defer src="/shared/simulations/hyperspace/HyperspaceEngine.js?v=82"></script>
-    <script defer src="/shared/simulations/hyperspace/SpacecraftController.js?v=82"></script>
-    <script defer src="/shared/simulations/hyperspace/HyperspaceAudio.js?v=82"></script>
-    <script defer src="/shared/simulations/hyperspace/HyperspaceJourneyController.js?v=82"></script>
+    <script defer src="/shared/simulations/stages/StageManager.js?v=83"></script>
+    <script defer src="/shared/simulations/stages/RiemannZetaStage.js?v=95"></script>
+    <script defer src="/shared/simulations/stages/KerrBlackHoleStage.js?v=91"></script>
+    <script defer src="/shared/simulations/hyperspace/HyperspaceEngine.js?v=83"></script>
+    <script defer src="/shared/simulations/hyperspace/SpacecraftController.js?v=83"></script>
+    <script defer src="/shared/simulations/hyperspace/HyperspaceAudio.js?v=83"></script>
+    <script defer src="/shared/simulations/hyperspace/HyperspaceJourneyController.js?v=84"></script>
     <!-- App Controller -->
-    <script defer src="/shared/app.js?v=82"></script>
+    <script defer src="/shared/app.js?v=96"></script>
 
 </head>
 <body>
     <canvas id="stage-canvas" class="stage-canvas" aria-hidden="true"></canvas>
     
-    <header class="nav" style="background:transparent;border-color:transparent;backdrop-filter:none;-webkit-backdrop-filter:none;box-shadow:none;">
-    <div class="nav-brand-group">
-        <a class="brand" href="/" aria-label="Home">KW<b>/</b><span>portfolio</span></a>
-    </div>
-    <nav class="links" aria-label="Navigation">
-        <a href="/papers" class=""><span class="full">Papers</span><span class="short">Papers</span></a>
-        <a href="/courses" class=""><span class="full">Courses</span><span class="short">Courses</span></a>
-        <a href="#about-contact" class="nav-contact-link"><span class="full">Contact</span><span class="short">Contact</span></a>
-        <button class="sound-btn" type="button" aria-label="Mute sound effects" title="Mute audio"><svg class="sound-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path class="sound-waves" d="M15.54 8.46a5 5 0 0 1 0 7.07"/><path class="sound-mute-slash" d="M22 9l-6 6M16 9l6 6"/></svg></button>
-    </nav>
-</header>
+    <Header showCv={true} />
     <main id="main">
         <section class="snap-section hero" id="intro" data-domain="hub" data-sim="hub:intro" data-enter="zoom" style="--a:var(--rgb-hub)">
             <div class="snap-inner">
                 <h1 data-hero>Kushan<br>Waghmare</h1>
                 <p class="lead" data-hero>Data Science &amp; Quantitative Finance @ IIT Madras</p>
-                <div class="home-hero-actions" data-hero>
-                    <a href="#projects" class="snap-cta-btn glass" style="--a:var(--rgb-hub)">
-                        <span>View Projects</span>
-                        <span class="arr">→</span>
-                    </a>
-                    <!-- shortcut: drop cv.pdf into public/cv.pdf when ready -->
-                    <a href="/cv.pdf" class="pill" download>Download CV</a>
-                </div>
             </div>
             <div class="sim-tag" aria-hidden="true">Laniakea Supercluster · 10¹⁷ M☉ · cosmic velocity streamlines · Great Attractor gravitational basin · red dot: Milky Way</div>
             <a class="snap-cue" href="#projects">Scroll to selected projects</a>
         </section>
 
-        <section class="snap-section home-clean" id="projects" data-domain="hub" style="--a:var(--rgb-hub)">
+        <section class="snap-section home-clean" id="projects" data-domain="physics" data-sim="hub:domain-physics" style="--a:var(--rgb-hub)">
             <div class="snap-inner">
                 <div class="home-head" data-reveal>
-                    <h2>Selected Projects</h2>
+                    <div>
+                        <span class="sec-kicker">02 / Selected Projects</span>
+                        <h2>Selected Projects</h2>
+                    </div>
                     <a href="/project" class="pill">All projects →</a>
                 </div>
                 <div class="home-grid" data-reveal>
@@ -132,10 +119,13 @@ const topPapers = SITE.papers.slice(0, 3);
             </div>
         </section>
 
-        <section class="snap-section home-clean" id="domains" data-domain="hub" style="--a:var(--rgb-hub)">
+        <section class="snap-section home-clean" id="domains" data-domain="math" data-sim="hub:domain-math" style="--a:var(--rgb-hub)">
             <div class="snap-inner">
                 <div class="home-head" data-reveal>
-                    <h2>Domains &amp; Research Areas</h2>
+                    <div>
+                        <span class="sec-kicker">03 / Research Domains</span>
+                        <h2>Domains &amp; Research Areas</h2>
+                    </div>
                 </div>
                 <div class="home-domain-list" data-reveal>
                     {domainEntries.map(([key, d]) => (
@@ -149,12 +139,15 @@ const topPapers = SITE.papers.slice(0, 3);
             </div>
         </section>
 
-        <section class="snap-section home-clean" id="papers-courses" data-domain="papers" style="--a:var(--rgb-papers)">
+        <section class="snap-section home-clean" id="papers-courses" data-domain="datascience" data-sim="hub:domain-datascience" style="--a:var(--rgb-papers)">
             <div class="snap-inner">
                 <div class="two-col">
                     <div data-reveal>
                         <div class="home-head">
-                            <h2>Research Papers</h2>
+                            <div>
+                                <span class="sec-kicker">04 / Publications</span>
+                                <h2>Research Papers</h2>
+                            </div>
                         </div>
                         <div class="home-list">
                             {topPapers.map((p) => (
@@ -168,7 +161,10 @@ const topPapers = SITE.papers.slice(0, 3);
                     </div>
                     <div data-reveal>
                         <div class="home-head">
-                            <h2>Coursework &amp; Education</h2>
+                            <div>
+                                <span class="sec-kicker">04b / Curriculum</span>
+                                <h2>Coursework &amp; Education</h2>
+                            </div>
                         </div>
                         <div class="edu home-list">
                             <a href="/courses" class="edu-link home-list-item"><strong>Indian Institute of Technology Madras</strong><span>Bachelor of Science in Data Science · 2023 – 2027</span><span class="edu-cue">Coursework &amp; Syllabi →</span></a>
@@ -182,12 +178,15 @@ const topPapers = SITE.papers.slice(0, 3);
 
         <section class="snap-section about-contact-section" id="about-contact" data-domain="contact" data-sim="hub:contact" data-enter="top" style="--a:var(--rgb-contact)">
             <div class="snap-inner">
-                <div class="section-head" data-reveal><h2>Contact &amp; Skills</h2></div>
+                <div class="section-head" data-reveal>
+                    <span class="sec-kicker">05 / Correspondence</span>
+                    <h2>Contact &amp; Skills</h2>
+                </div>
                 <div class="tags" data-reveal><span class="tag">Python</span><span class="tag">C</span><span class="tag">Java</span><span class="tag">SQL</span><span class="tag">Machine Learning</span><span class="tag">Options Pricing</span><span class="tag">Statistical Arbitrage</span><span class="tag">LLVM</span><span class="tag">Pandas</span><span class="tag">Git</span></div>
                 <div class="contact-card glass" data-reveal>
                     <div class="contact-header">
                         <span class="contact-status"><span class="status-dot"></span> Open to quant, ML &amp; systems research</span>
-                        <h3 class="contact-title">Get in touch</h3>
+                        <h3 class="contact-title">Direct Correspondence</h3>
                         <p class="contact-lead">For research collaborations, quantitative modelling, or systems engineering roles, email directly or review my code and publications below.</p>
                     </div>
                     <div class="contact-grid">
@@ -211,10 +210,10 @@ const topPapers = SITE.papers.slice(0, 3);
                         <div class="contact-item">
                             <span class="contact-label">Security &amp; Encryption</span>
                             <span class="contact-value contact-value--mono">4A8F 2B10 9D17 38E4 C901 88A2</span>
-                            <span class="pill pill--muted">GPG Verified</span>
+                            <span class="status-badge">GPG Verified</span>
                         </div>
                     </div>
-                    <div class="kw-footer-bar"><span>© Kushan Waghmare · Figure-8 Three-Body Stage</span><a href="#intro" class="pill kw-back-top">↑ Warp to Top</a></div>
+                    <div class="kw-footer-bar"><span>© Kushan Waghmare · Earth–Moon Telemetry Stage</span><a href="#intro" class="pill kw-back-top">↑ Warp to Top</a></div>
                 </div>
             </div>
         </section>

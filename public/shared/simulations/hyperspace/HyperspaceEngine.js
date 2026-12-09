@@ -2,13 +2,19 @@
   'use strict';
 
   var CONFIG = Object.freeze({
-    STAR_COUNT: 4000,
-    MIN_STAR_RADIUS: 14.0,
+    STAR_COUNT: 4400,
+    MIN_STAR_RADIUS: 9.0,
     MAX_STAR_RADIUS_SPAN: 160.0,
     STAR_RADIUS_POWER: 1.6,
     STAR_Z_MIN: -500.0,
     STAR_Z_MAX: 10.0,
     STAR_Z_SPAN: 510.0,
+    BOKEH_COUNT: 420,
+    BOKEH_MIN_RADIUS: 1.8,
+    BOKEH_MAX_RADIUS: 38.0,
+    BOKEH_Z_MIN: -210.0,
+    BOKEH_Z_MAX: 10.0,
+    BOKEH_Z_SPAN: 220.0,
     STRETCH_THRESHOLD: 0.25,
     POST_SNAP_THIN_RATIO: 0.6,
     TUNNEL_RADIUS: 18,
@@ -154,6 +160,9 @@
   ].join('\n');
 
   var STAR_FRAGMENT_SHADER = [
+    'uniform vec3 uAccentColor;',
+    'uniform float uAccentMix;',
+    '',
     'varying vec2 vUv;',
     'varying float vAlpha;',
     'varying float vIsStreak;',
@@ -162,7 +171,8 @@
     '  if (vAlpha <= 0.002) discard;',
     '',
     '  vec3 coreColor = vec3(1.0, 1.0, 1.0);',
-    '  vec3 edgeColor = vec3(0.376, 0.647, 0.980);',
+    '  vec3 baseCyan = vec3(0.30, 0.86, 1.0);',
+    '  vec3 edgeColor = mix(baseCyan, uAccentColor, clamp(uAccentMix, 0.0, 1.0));',
     '',
     '  if (vIsStreak < 0.5) {',
     '    vec2 p = vUv * 2.0 - 1.0;',
@@ -189,6 +199,88 @@
     '}'
   ].join('\n');
 
+  // Layer D: Departure Bokeh Star-Cluster Fly-Past (Instanced Billboard Quads)
+  var BOKEH_VERTEX_SHADER = [
+    'attribute vec3 aBokehCyl;',
+    'attribute vec3 aBokehSeed;',
+    '',
+    'uniform float uBokehTravelZ;',
+    'uniform float uBokehIntensity;',
+    'uniform vec2 uResolution;',
+    'uniform vec2 uParallax;',
+    '',
+    'varying vec2 vUv;',
+    'varying float vAlpha;',
+    'varying float vColorSeed;',
+    '',
+    'void main() {',
+    '  vUv = position.xy * 0.5 + 0.5;',
+    '  vColorSeed = aBokehSeed.y;',
+    '',
+    '  if (uBokehIntensity <= 0.001) {',
+    '    vAlpha = 0.0;',
+    '    gl_Position = vec4(2.0, 2.0, 2.0, 1.0);',
+    '    return;',
+    '  }',
+    '',
+    '  float zSpan = 220.0;',
+    '  float speedMul = 0.65 + 0.70 * aBokehSeed.z;',
+    '  float z = mod(aBokehCyl.z + uBokehTravelZ * speedMul + 210.0, zSpan) - 210.0;',
+    '  float radius = aBokehCyl.x;',
+    '  float theta = aBokehCyl.y;',
+    '',
+    '  vec3 headPos = vec3(cos(theta) * radius + uParallax.x, sin(theta) * radius + uParallax.y, z);',
+    '  vec4 headClip = projectionMatrix * modelViewMatrix * vec4(headPos, 1.0);',
+    '',
+    '  if (headClip.w <= 0.1) {',
+    '    vAlpha = 0.0;',
+    '    gl_Position = vec4(2.0, 2.0, 2.0, 1.0);',
+    '    return;',
+    '  }',
+    '',
+    '  float zFade = smoothstep(-210.0, -145.0, z) * (1.0 - smoothstep(-1.0, 10.0, z));',
+    '  vAlpha = zFade * uBokehIntensity;',
+    '',
+    '  vec2 safeRes = max(uResolution, vec2(1.0));',
+    '  vec2 invRes = 1.0 / safeRes;',
+    '  vec2 headNDC = headClip.xy / headClip.w;',
+    '  float pointPx = clamp(420.0 / headClip.w, 2.5, 36.0) * (0.65 + 0.85 * aBokehSeed.x);',
+    '  vec2 offsetNDC = position.xy * pointPx * invRes * 2.0;',
+    '  gl_Position = vec4((headNDC + offsetNDC) * headClip.w, headClip.z, headClip.w);',
+    '}'
+  ].join('\n');
+
+  var BOKEH_FRAGMENT_SHADER = [
+    'varying vec2 vUv;',
+    'varying float vAlpha;',
+    'varying float vColorSeed;',
+    '',
+    'void main() {',
+    '  if (vAlpha <= 0.002) discard;',
+    '',
+    '  vec2 p = vUv * 2.0 - 1.0;',
+    '  float d2 = dot(p, p);',
+    '  if (d2 > 1.0) discard;',
+    '',
+    '  float r = sqrt(d2);',
+    '  float core = exp(-d2 * 5.2);',
+    '  float halo = exp(-d2 * 2.1);',
+    '  float disc = smoothstep(1.0, 0.42, r);',
+    '  float intensity = mix(halo * 0.58, core * 0.95, 0.55) * disc;',
+    '',
+    '  vec3 champagneGold = vec3(1.0, 0.90, 0.64);',
+    '  vec3 starWhite = vec3(1.0, 0.99, 0.96);',
+    '  vec3 iceBlue = vec3(0.50, 0.82, 1.0);',
+    '',
+    '  vec3 baseCol = vColorSeed < 0.42',
+    '    ? champagneGold',
+    '    : (vColorSeed < 0.72 ? mix(champagneGold, starWhite, (vColorSeed - 0.42) / 0.30) : mix(starWhite, iceBlue, (vColorSeed - 0.72) / 0.28));',
+    '  vec3 col = mix(baseCol, vec3(1.0), core * 0.55);',
+    '',
+    '  gl_FragColor = vec4(col, intensity * vAlpha);',
+    '}'
+  ].join('\n');
+
   // Layer B: Continuous Procedural Tunnel Wall
   var TUNNEL_VERTEX_SHADER = [
     'varying vec2 vUv;',
@@ -208,6 +300,8 @@
     'uniform float uDropout;',
     'uniform float uMidSwap;',
     'uniform vec2 uResolution;',
+    'uniform vec3 uAccentColor;',
+    'uniform float uAccentMix;',
     '',
     'varying vec2 vUv;',
     'varying vec2 vScreenNDC;',
@@ -219,59 +313,62 @@
     '',
     '  float u = fract(vUv.x);',
     '  float pulsePhase = uMidSwap * 0.6;',
+    '  float accentMix = clamp(uAccentMix, 0.0, 1.0);',
     '',
-    '  // Background dark navy negative space (#03081d) & spec palette',
-    '  vec3 darkNavy = vec3(0.012, 0.032, 0.115);',
-    '  vec3 deepCobalt = vec3(0.08, 0.22, 0.58);',
-    '  vec3 electricBlue = vec3(0.28, 0.62, 0.98);',
-    '  vec3 blazingWhite = vec3(0.95, 0.99, 1.0);',
+    '  // Electric cyan-turquoise & blazing white palette subtly shifted toward destination accent',
+    '  vec3 darkNavy = vec3(0.006, 0.024, 0.095);',
+    '  vec3 deepTeal = mix(vec3(0.02, 0.36, 0.56), uAccentColor * 0.62, accentMix);',
+    '  vec3 electricCyan = mix(vec3(0.06, 0.84, 0.96), mix(vec3(0.18, 0.92, 1.0), uAccentColor, 0.55), accentMix);',
+    '  vec3 iceCyan = mix(vec3(0.52, 0.98, 1.0), mix(vec3(0.75, 0.99, 1.0), uAccentColor, 0.35), accentMix * 0.7);',
+    '  vec3 blazingWhite = vec3(0.97, 1.0, 1.0);',
     '',
-    '  // Tier 1: Broad radial bands (~18 sectors)',
-    '  float b1 = hsPeriodicNoise(u, 18.0, vUv.y * 2.2 - uTime * 3.8 - pulsePhase);',
-    '  float b2 = hsPeriodicNoise(fract(u + 0.19), 22.0, vUv.y * 2.9 - uTime * 4.9 - pulsePhase);',
-    '  float broadNoise = b1 * 0.68 + b2 * 0.32;',
-    '  float broadMask = pow(smoothstep(0.32, 0.85, broadNoise), 1.35);',
-    '  vec3 broadCol = mix(deepCobalt, electricBlue, broadMask);',
+    '  // Tier 1: High-contrast broad radial bands (~18 & 22 sectors) with deep midnight-navy voids',
+    '  float b1 = hsPeriodicNoise(u, 18.0, vUv.y * 2.4 - uTime * 5.2 - pulsePhase);',
+    '  float b2 = hsPeriodicNoise(fract(u + 0.19), 22.0, vUv.y * 3.1 - uTime * 6.4 - pulsePhase);',
+    '  float broadNoise = b1 * 0.66 + b2 * 0.34;',
+    '  float broadMask = pow(smoothstep(0.36, 0.84, broadNoise), 1.55);',
+    '  vec3 broadCol = mix(deepTeal, electricCyan, broadMask);',
     '',
-    '  // Tier 2: Crisp high-frequency white/electric-blue speed lines (320 + 180 grooves)',
-    '  float groove320 = mod(floor(u * 320.0), 320.0);',
-    '  float groove180 = mod(floor(u * 180.0), 180.0);',
-    '  float f1 = hsValueNoise(vec2(groove320 * 1.13 + 7.1, vUv.y * 5.0 - uTime * 9.5 - pulsePhase * 1.4));',
-    '  float f2 = hsValueNoise(vec2(groove180 * 1.71 + 19.3, vUv.y * 3.8 - uTime * 7.2 - pulsePhase));',
+    '  // Tier 2: Crisp high-frequency electric-cyan / white speed lines (360 + 200 grooves)',
+    '  float groove360 = mod(floor(u * 360.0), 360.0);',
+    '  float groove200 = mod(floor(u * 200.0), 200.0);',
+    '  float f1 = hsValueNoise(vec2(groove360 * 1.13 + 7.1, vUv.y * 5.5 - uTime * 11.5 - pulsePhase * 1.5));',
+    '  float f2 = hsValueNoise(vec2(groove200 * 1.71 + 19.3, vUv.y * 4.1 - uTime * 8.4 - pulsePhase));',
     '  float fineNoise = max(f1, f2 * 0.92);',
-    '  float fineMask = pow(smoothstep(0.62, 0.96, fineNoise), 2.4);',
-    '  vec3 fineCol = mix(electricBlue, blazingWhite, smoothstep(0.25, 0.85, fineMask));',
+    '  float fineMask = pow(smoothstep(0.58, 0.95, fineNoise), 2.2);',
+    '  vec3 fineCol = mix(iceCyan, blazingWhite, smoothstep(0.30, 0.86, fineMask));',
     '',
-    '  // Tier 3: Occasional blazing hero white beams (~40 sectors)',
-    '  float heroNoise = hsPeriodicNoise(u, 40.0, vUv.y * 2.6 - uTime * 6.0 - pulsePhase);',
-    '  float heroMask = smoothstep(0.84, 0.99, heroNoise);',
+    '  // Tier 3: Blazing hero white & ice-cyan beams (~42 sectors)',
+    '  float heroNoise = hsPeriodicNoise(u, 42.0, vUv.y * 2.8 - uTime * 7.2 - pulsePhase);',
+    '  float heroMask = smoothstep(0.82, 0.985, heroNoise);',
+    '  vec3 heroCol = mix(iceCyan, blazingWhite, smoothstep(0.86, 0.985, heroNoise));',
     '',
-    '  // Aspect-corrected crisp circular black central pupil + bright radial corona',
+    '  // Aspect-corrected crisp circular pitch-black central pupil + bright corona',
     '  float aspect = uResolution.x / max(uResolution.y, 1.0);',
     '  vec2 ndc = vec2(vScreenNDC.x * aspect, vScreenNDC.y);',
     '  float r = length(ndc);',
-    '  float pupilEdge = smoothstep(0.068, 0.105, r);',
-    '  float corona = exp(-pow((r - 0.115) / 0.055, 2.0)) * pupilEdge;',
+    '  float pupilEdge = smoothstep(0.056 + uDropout * 0.05, 0.092 + uDropout * 0.13, r);',
+    '  float corona = exp(-pow((r - (0.105 + uDropout * 0.10)) / 0.052, 2.0)) * pupilEdge;',
     '',
     '  vec3 wallCol = mix(darkNavy, broadCol, broadMask);',
     '  wallCol = mix(wallCol, fineCol, fineMask);',
-    '  wallCol += blazingWhite * heroMask * 1.25;',
-    '  wallCol += electricBlue * corona * (0.45 + 0.55 * broadMask);',
+    '  wallCol += heroCol * heroMask * 1.32;',
+    '  wallCol += electricCyan * corona * (0.48 + 0.52 * broadMask);',
     '  wallCol *= (1.0 + uMidSwap * 0.12);',
     '',
-    '  float stripId = hsHash21(vec2(floor(u * 36.0), 1.0));',
-    '  float dropoutMask = mix(1.0, smoothstep(uDropout - 0.12, uDropout + 0.04, stripId), step(0.001, uDropout));',
+    '  float stripId = hsHash21(vec2(floor(u * 40.0), 1.0));',
+    '  float dropoutMask = mix(1.0, smoothstep(uDropout - 0.12, uDropout + 0.05, stripId), step(0.001, uDropout));',
     '  float nearFade = smoothstep(1.0, 0.96, vUv.y);',
     '',
     '  vec3 finalCol = mix(vec3(0.0), wallCol, pupilEdge);',
-    '  float alpha = clamp(uTunnelIntensity, 0.0, 1.0) * mix(0.98, 0.96, pupilEdge) * nearFade * dropoutMask;',
+    '  float alpha = clamp(uTunnelIntensity, 0.0, 1.0) * mix(0.99, 0.96, pupilEdge) * nearFade * dropoutMask;',
     '  if (alpha <= 0.002) discard;',
     '',
     '  gl_FragColor = vec4(finalCol, alpha);',
     '}'
   ].join('\n');
 
-  // Layer C: Central Exit Shockwave Ring
+  // Layer C: Full-Screen Fibrous Exit Shockwave Ring
   var SHOCKWAVE_VERTEX_SHADER = [
     'varying vec2 vNdc;',
     '',
@@ -284,8 +381,11 @@
   var SHOCKWAVE_FRAGMENT_SHADER = [
     'uniform float uShockwaveProgress;',
     'uniform vec2 uResolution;',
+    'uniform vec3 uAccentColor;',
     '',
     'varying vec2 vNdc;',
+    '',
+    NOISE_GLSL,
     '',
     'void main() {',
     '  if (uShockwaveProgress <= 0.001 || uShockwaveProgress >= 0.999) discard;',
@@ -294,13 +394,25 @@
     '  vec2 p = vec2(vNdc.x * aspect, vNdc.y);',
     '  float dist = length(p);',
     '',
-    '  float radius = mix(0.02, 0.14, uShockwaveProgress);',
-    '  float thickness = mix(0.012, 0.004, uShockwaveProgress);',
-    '  float ring = exp(-pow((dist - radius) / thickness, 2.0));',
-    '  float envelope = sin(uShockwaveProgress * 3.14159265) * 0.9;',
+    '  float easeP = 1.0 - pow(1.0 - uShockwaveProgress, 2.15);',
+    '  float radius = mix(0.035, 1.38, easeP);',
+    '  float thickness = mix(0.024, 0.072, easeP);',
     '',
-    '  vec3 ringColor = mix(vec3(0.68, 0.72, 0.78), vec3(0.96, 0.98, 1.0), ring);',
-    '  float alpha = clamp(ring, 0.0, 1.0) * envelope;',
+    '  float ang = fract(atan(p.y, p.x) / 6.2831853 + 0.5);',
+    '  float fib1 = hsPeriodicNoise(ang, 96.0, easeP * 3.5);',
+    '  float fib2 = hsPeriodicNoise(fract(ang + 0.37), 192.0, easeP * 6.0);',
+    '  float filament = clamp(fib1 * 0.62 + fib2 * 0.38, 0.0, 1.0);',
+    '  float radJitter = (filament - 0.5) * 0.016;',
+    '  float d = dist + radJitter;',
+    '',
+    '  float ringCore = exp(-pow((d - radius) / thickness, 2.0));',
+    '  float outerMist = exp(-pow((d - radius) / (thickness * 2.1), 2.0)) * 0.38;',
+    '  float envelope = sin(clamp(uShockwaveProgress, 0.0, 1.0) * 3.14159265) * (1.0 - smoothstep(0.78, 1.0, uShockwaveProgress));',
+    '',
+    '  float energy = clamp(ringCore * (0.72 + 0.48 * filament) + outerMist * (0.75 + 0.35 * fib1), 0.0, 1.35);',
+    '  vec3 mistColor = mix(vec3(0.78, 0.90, 1.0), uAccentColor, 0.22);',
+    '  vec3 ringColor = mix(mistColor, vec3(0.98, 0.995, 1.0), clamp(ringCore, 0.0, 1.0));',
+    '  float alpha = clamp(energy * envelope, 0.0, 1.0);',
     '  if (alpha <= 0.002) discard;',
     '',
     '  gl_FragColor = vec4(ringColor, alpha);',
@@ -326,6 +438,8 @@
     this.group.visible = false;
 
     this._travelZ = 0;
+    this._bokehTravelZ = 0;
+    this._accentColor = new THREE.Color(0x38bdf8);
     this._disposed = false;
 
     var defaultRes = getDefaultResolution();
@@ -345,7 +459,9 @@
       uTunnelIntensity: { value: 0.0 },
       uDropout: { value: 0.0 },
       uMidSwap: { value: 0.0 },
-      uResolution: { value: new THREE.Vector2(defaultRes[0], defaultRes[1]) }
+      uResolution: { value: new THREE.Vector2(defaultRes[0], defaultRes[1]) },
+      uAccentColor: { value: this._accentColor.clone() },
+      uAccentMix: { value: 0.24 }
     };
 
     this.tunnelMaterial = new THREE.ShaderMaterial({
@@ -365,7 +481,7 @@
     this.tunnelMesh.visible = false;
     this.group.add(this.tunnelMesh);
 
-    // --- Layer A: Foreground Annular Star Streaks (4,000 instanced quads) ---
+    // --- Layer A: Foreground Annular Star Streaks (4,400 instanced quads) ---
     this.starGeometry = new THREE.InstancedBufferGeometry();
     var quadPositions = new Float32Array([
       -1, 0, 0,
@@ -398,7 +514,7 @@
     this.starGeometry.setAttribute('aSpeedOffset', new THREE.InstancedBufferAttribute(speedOffsets, 1));
     this.starGeometry.setAttribute('aSeed', new THREE.InstancedBufferAttribute(seeds, 1));
     var isMob = typeof window !== 'undefined' && (window.innerWidth <= 768 || /Mobi|Android|iPhone|iPad|iPod/i.test((typeof navigator !== 'undefined' && navigator.userAgent) || ''));
-    this.starGeometry.instanceCount = isMob ? Math.min(count, 2000) : count;
+    this.starGeometry.instanceCount = isMob ? Math.min(count, 2200) : count;
 
     this.starUniforms = {
       uTravelZ: { value: 0.0 },
@@ -407,7 +523,9 @@
       uStarOpacity: { value: 1.0 },
       uTime: { value: 0.0 },
       uResolution: { value: new THREE.Vector2(defaultRes[0], defaultRes[1]) },
-      uParallax: { value: new THREE.Vector2(0.0, 0.0) }
+      uParallax: { value: new THREE.Vector2(0.0, 0.0) },
+      uAccentColor: { value: this._accentColor.clone() },
+      uAccentMix: { value: 0.20 }
     };
 
     this.starMaterial = new THREE.ShaderMaterial({
@@ -427,12 +545,67 @@
     this.starMesh.renderOrder = 2;
     this.group.add(this.starMesh);
 
-    // --- Layer C: Central Exit Shockwave Ring ---
+    // --- Layer D: Departure Bokeh Star-Cluster Fly-Past ---
+    this.bokehGeometry = new THREE.InstancedBufferGeometry();
+    var bokehQuad = new Float32Array([
+      -1, -1, 0,
+       1, -1, 0,
+       1,  1, 0,
+      -1,  1, 0
+    ]);
+    this.bokehGeometry.setAttribute('position', new THREE.BufferAttribute(bokehQuad, 3));
+    this.bokehGeometry.setIndex([0, 1, 2, 0, 2, 3]);
+
+    var bokehCount = CONFIG.BOKEH_COUNT;
+    var bokehCyl = new Float32Array(bokehCount * 3);
+    var bokehSeeds = new Float32Array(bokehCount * 3);
+    for (var b = 0; b < bokehCount; b++) {
+      var br = CONFIG.BOKEH_MIN_RADIUS + Math.pow(Math.random(), 1.35) * (CONFIG.BOKEH_MAX_RADIUS - CONFIG.BOKEH_MIN_RADIUS);
+      var bTheta = Math.random() * Math.PI * 2;
+      var bZ = CONFIG.BOKEH_Z_MIN + Math.random() * CONFIG.BOKEH_Z_SPAN;
+      bokehCyl[b * 3] = br;
+      bokehCyl[b * 3 + 1] = bTheta;
+      bokehCyl[b * 3 + 2] = bZ;
+      bokehSeeds[b * 3] = Math.random();
+      bokehSeeds[b * 3 + 1] = Math.random();
+      bokehSeeds[b * 3 + 2] = Math.random();
+    }
+    this.bokehGeometry.setAttribute('aBokehCyl', new THREE.InstancedBufferAttribute(bokehCyl, 3));
+    this.bokehGeometry.setAttribute('aBokehSeed', new THREE.InstancedBufferAttribute(bokehSeeds, 3));
+    this.bokehGeometry.instanceCount = isMob ? Math.min(bokehCount, 210) : bokehCount;
+
+    this.bokehUniforms = {
+      uBokehTravelZ: { value: 0.0 },
+      uBokehIntensity: { value: 0.0 },
+      uResolution: { value: new THREE.Vector2(defaultRes[0], defaultRes[1]) },
+      uParallax: { value: new THREE.Vector2(0.0, 0.0) }
+    };
+
+    this.bokehMaterial = new THREE.ShaderMaterial({
+      uniforms: this.bokehUniforms,
+      vertexShader: BOKEH_VERTEX_SHADER,
+      fragmentShader: BOKEH_FRAGMENT_SHADER,
+      transparent: true,
+      depthWrite: false,
+      depthTest: true,
+      blending: THREE.AdditiveBlending,
+      side: THREE.DoubleSide
+    });
+
+    this.bokehMesh = new THREE.Mesh(this.bokehGeometry, this.bokehMaterial);
+    this.bokehMesh.name = 'DepartureBokehCluster';
+    this.bokehMesh.frustumCulled = false;
+    this.bokehMesh.renderOrder = 2;
+    this.bokehMesh.visible = false;
+    this.group.add(this.bokehMesh);
+
+    // --- Layer C: Full-Screen Fibrous Exit Shockwave Ring ---
     this.shockwaveGeometry = new THREE.PlaneGeometry(2, 2);
 
     this.shockwaveUniforms = {
       uShockwaveProgress: { value: 0.0 },
-      uResolution: { value: new THREE.Vector2(defaultRes[0], defaultRes[1]) }
+      uResolution: { value: new THREE.Vector2(defaultRes[0], defaultRes[1]) },
+      uAccentColor: { value: this._accentColor.clone() }
     };
 
     this.shockwaveMaterial = new THREE.ShaderMaterial({
@@ -490,6 +663,21 @@
     var midSwap = typeof s.midSwap === 'number' && isFinite(s.midSwap)
       ? Math.max(0, Math.min(1, s.midSwap))
       : 0;
+    var bokehIntensity = typeof s.bokehIntensity === 'number' && isFinite(s.bokehIntensity)
+      ? Math.max(0, Math.min(1, s.bokehIntensity))
+      : 0;
+    var bokehSpeed = typeof s.bokehSpeed === 'number' && isFinite(s.bokehSpeed) ? s.bokehSpeed : 0;
+    var accentMix = typeof s.accentMix === 'number' && isFinite(s.accentMix)
+      ? Math.max(0, Math.min(1, s.accentMix))
+      : 0.24;
+
+    if (s.accentColor != null) {
+      if (s.accentColor.isColor) {
+        this._accentColor.copy(s.accentColor);
+      } else {
+        this._accentColor.set(s.accentColor);
+      }
+    }
 
     var px = 0;
     var py = 0;
@@ -504,6 +692,7 @@
     }
 
     this._travelZ += starDriftSpeed * safeDt;
+    this._bokehTravelZ += bokehSpeed * safeDt;
 
     var resX = this.starUniforms.uResolution.value.x;
     var resY = this.starUniforms.uResolution.value.y;
@@ -522,6 +711,7 @@
     if (resX > 0 && resY > 0) {
       this.starUniforms.uResolution.value.set(resX, resY);
       this.tunnelUniforms.uResolution.value.set(resX, resY);
+      this.bokehUniforms.uResolution.value.set(resX, resY);
       this.shockwaveUniforms.uResolution.value.set(resX, resY);
     }
 
@@ -531,15 +721,25 @@
     this.starUniforms.uStarOpacity.value = starOpacity;
     this.starUniforms.uTime.value = time;
     this.starUniforms.uParallax.value.set(px, py);
+    this.starUniforms.uAccentColor.value.copy(this._accentColor);
+    this.starUniforms.uAccentMix.value = accentMix * 0.85;
     this.starMesh.visible = starOpacity > 0.001;
 
     this.tunnelUniforms.uTime.value = time;
     this.tunnelUniforms.uTunnelIntensity.value = tunnelIntensity;
     this.tunnelUniforms.uDropout.value = dropout;
     this.tunnelUniforms.uMidSwap.value = midSwap;
+    this.tunnelUniforms.uAccentColor.value.copy(this._accentColor);
+    this.tunnelUniforms.uAccentMix.value = accentMix;
     this.tunnelMesh.visible = tunnelIntensity > 0.001;
 
+    this.bokehUniforms.uBokehTravelZ.value = this._bokehTravelZ;
+    this.bokehUniforms.uBokehIntensity.value = bokehIntensity;
+    this.bokehUniforms.uParallax.value.set(px, py);
+    this.bokehMesh.visible = bokehIntensity > 0.001;
+
     this.shockwaveUniforms.uShockwaveProgress.value = shockwaveProgress;
+    this.shockwaveUniforms.uAccentColor.value.copy(this._accentColor);
     this.shockwaveMesh.visible = shockwaveProgress > 0.001 && shockwaveProgress < 0.999;
   };
 
@@ -551,6 +751,8 @@
     if (this.starMaterial) this.starMaterial.dispose();
     if (this.tunnelGeometry) this.tunnelGeometry.dispose();
     if (this.tunnelMaterial) this.tunnelMaterial.dispose();
+    if (this.bokehGeometry) this.bokehGeometry.dispose();
+    if (this.bokehMaterial) this.bokehMaterial.dispose();
     if (this.shockwaveGeometry) this.shockwaveGeometry.dispose();
     if (this.shockwaveMaterial) this.shockwaveMaterial.dispose();
 
@@ -560,11 +762,14 @@
 
     this.starMesh = null;
     this.tunnelMesh = null;
+    this.bokehMesh = null;
     this.shockwaveMesh = null;
     this.starGeometry = null;
     this.starMaterial = null;
     this.tunnelGeometry = null;
     this.tunnelMaterial = null;
+    this.bokehGeometry = null;
+    this.bokehMaterial = null;
     this.shockwaveGeometry = null;
     this.shockwaveMaterial = null;
   };

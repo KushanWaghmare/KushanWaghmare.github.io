@@ -30,6 +30,14 @@
     const Y_FLOOR = -1.55;
     const X_WALL = 1.85;
     const TWO_PI = Math.PI * 2.0;
+    const LS_COLS = 64;
+    const LS_ROWS = 128;
+    const LS_T_SPAN = 22.0;
+    const LS_SIGMA_MIN = -0.55;
+    const LS_SIGMA_MAX = 1.55;
+    const LS_PLANE_W = 6.8;
+    const LS_PLANE_H = 7.6;
+    const LS_MOTE_COUNT = 1800;
 
     function buildBorweinCoeffs(n) {
         const d = new Float64Array(n + 1);
@@ -156,6 +164,70 @@
         const res = out || { re: 0.0, im: 0.0, Z: 0.0 };
         if (t < 15.0) return evalBorweinHalf(t, res);
         return evalRiemannSiegelHalf(t, res);
+    }
+
+    /* Fast Float64 Euler–Maclaurin complex zeta evaluator across sigma in [-0.35, 1.35], unbounded t >= 0.5 */
+    function evalZetaComplex(sigma, t, out) {
+        const res = out || { re: 0.0, im: 0.0 };
+        const absT = Math.abs(t);
+        const M = Math.min(44, Math.max(14, Math.ceil(absT * 0.45) + 8));
+        ensureRSTables(M + 2);
+
+        let sr = 0.0, si = 0.0;
+        for (let n = 1; n < M; n++) {
+            const ln = rsLog[n];
+            const mag = Math.exp(-sigma * ln);
+            const ang = -t * ln;
+            sr += mag * Math.cos(ang);
+            si += mag * Math.sin(ang);
+        }
+
+        const lnM = rsLog[M];
+        const mMag = Math.exp(-sigma * lnM);
+        const mAng = -t * lnM;
+        const mR = mMag * Math.cos(mAng);
+        const mI = mMag * Math.sin(mAng);
+
+        // + 0.5 * M^-s
+        sr += 0.5 * mR;
+        si += 0.5 * mI;
+
+        // + M^(1-s) / (s - 1), softly clamped near the s = 1 pole so it forms a clean soaring spire
+        let dr = sigma - 1.0;
+        let di = t;
+        const dMag = Math.hypot(dr, di);
+        if (dMag < 0.08) {
+            const sc = 0.08 / Math.max(1e-6, dMag);
+            dr *= sc;
+            di *= sc;
+        }
+        const denom = dr * dr + di * di + 1e-18;
+        const numR = M * mR;
+        const numI = M * mI;
+        sr += (numR * dr + numI * di) / denom;
+        si += (numI * dr - numR * di) / denom;
+
+        // + (s / 12M) * M^-s
+        const inv12M = 1.0 / (12.0 * M);
+        const s1r = sigma * inv12M;
+        const s1i = t * inv12M;
+        sr += s1r * mR - s1i * mI;
+        si += s1r * mI + s1i * mR;
+
+        // - s(s+1)(s+2) / (720 M^3) * M^-s
+        const s01r = sigma * (sigma + 1.0) - t * t;
+        const s01i = t * (2.0 * sigma + 1.0);
+        const s012r = s01r * (sigma + 2.0) - s01i * t;
+        const s012i = s01r * t + s01i * (sigma + 2.0);
+        const scale3 = 1.0 / (720.0 * M * M * M);
+        const c3r = s012r * scale3;
+        const c3i = s012i * scale3;
+        sr -= c3r * mR - c3i * mI;
+        si -= c3r * mI + c3i * mR;
+
+        res.re = sr;
+        res.im = si;
+        return res;
     }
 
     function computeScale(w, h) {
@@ -1865,6 +1937,289 @@ void main() {
 }
 `;
 
+    /* Shader 5: Unbounded Elliptical Gravity-Well |ζ(σ + it)| Relief Landscape */
+    const VS_LANDSCAPE = `
+precision highp float;
+
+uniform sampler2D uLandscapeTex;
+uniform float uFrontRow;
+uniform float uRows;
+uniform float uScale;
+uniform float uMorph;
+uniform float uDepth3D;
+
+varying vec2 vUv;
+varying float vVTex;
+varying float vHeight;
+varying float vPhase;
+varying float vZeroWell;
+varying float vRadialMask;
+varying vec3 vWorldPos;
+varying vec3 vViewPos;
+
+void main() {
+    vUv = uv;
+    float vTex = fract((uFrontRow - uv.y * (uRows - 2.0) + 0.5) / uRows);
+    vVTex = vTex;
+
+    vec4 samp = texture2D(uLandscapeTex, vec2(uv.x, vTex));
+    float h = samp.r;
+    float ph = samp.g;
+    float zw = samp.b;
+
+    // Smooth radial elliptical falloff -> dissolves invisibly into deep space (zero rectangular corners)
+    vec2 eUv = (uv - vec2(0.5, 0.48)) * vec2(2.02, 1.96);
+    float rEll = length(eUv);
+    float radialMask = pow(clamp(1.0 - smoothstep(0.32, 0.98, rEll), 0.0, 1.0), 1.55);
+
+    // Sculptural 3D relief: upward magnitude ridges, raised Re(s)=1/2 spine, and deep gravitational zero funnels
+    float spine = exp(-pow((uv.x - 0.5) / 0.035, 2.0)) * 0.14 * (1.0 - zw);
+    float funnel = pow(clamp(zw, 0.0, 1.0), 1.35) * 0.82;
+    float disp = (h * 1.42 + spine - funnel) * radialMask * uMorph * (1.0 - uDepth3D * 0.45);
+    vec3 pos = position;
+    pos.y += disp;
+
+    vHeight = h;
+    vPhase = ph;
+    vZeroWell = zw;
+    vRadialMask = radialMask;
+
+    vec4 worldPos = modelMatrix * vec4(pos, 1.0);
+    vWorldPos = worldPos.xyz;
+    vec4 mvPos = viewMatrix * worldPos;
+    vViewPos = -mvPos.xyz;
+    gl_Position = projectionMatrix * mvPos;
+}
+`;
+
+    const FS_LANDSCAPE = `
+precision highp float;
+
+uniform sampler2D uLandscapeTex;
+uniform float uCols;
+uniform float uRows;
+uniform float uTime;
+uniform float uMorph;
+uniform float uDepth3D;
+uniform float uOpacity;
+uniform float uZeroFlash;
+uniform float uRippleRadius;
+uniform float uEqVw;
+uniform float uEqDw;
+uniform float uDpr;
+uniform vec3 uShipScreenPos;
+uniform vec3 uCursorUv;
+
+varying vec2 vUv;
+varying float vVTex;
+varying float vHeight;
+varying float vPhase;
+varying float vZeroWell;
+varying float vRadialMask;
+varying vec3 vWorldPos;
+varying vec3 vViewPos;
+
+void main() {
+    float vis = (1.0 - uDepth3D) * uMorph * uOpacity;
+    if (vis <= 0.004 || vRadialMask <= 0.004) discard;
+
+    float du = 1.0 / uCols;
+    float dv = 1.0 / uRows;
+    float hL = texture2D(uLandscapeTex, vec2(clamp(vUv.x - du, 0.0, 1.0), vVTex)).r;
+    float hR = texture2D(uLandscapeTex, vec2(clamp(vUv.x + du, 0.0, 1.0), vVTex)).r;
+    float hD = texture2D(uLandscapeTex, vec2(vUv.x, fract(vVTex + dv))).r;
+    float hU = texture2D(uLandscapeTex, vec2(vUv.x, fract(vVTex - dv))).r;
+
+    vec3 norm = normalize(vec3((hL - hR) * 8.0, 1.0, (hD - hU) * 8.0));
+    vec3 viewDir = normalize(vViewPos);
+    float ndv = clamp(abs(dot(norm, viewDir)), 0.0, 1.0);
+    float fresnel = pow(1.0 - ndv, 2.2);
+
+    // Observatory Glass-Plasma palette:
+    // Re(s) < 1/2 (u < 0.5): deep sapphire-teal -> electric cyan
+    // Re(s) > 1/2 (u > 0.5): warm copper-amber -> luminous gold
+    float side = smoothstep(0.44, 0.56, vUv.x);
+    vec3 tealDeep = vec3(0.03, 0.20, 0.34);
+    vec3 tealBright = vec3(0.14, 0.78, 0.94);
+    vec3 amberDeep = vec3(0.44, 0.18, 0.04);
+    vec3 amberBright = vec3(0.98, 0.70, 0.24);
+    vec3 baseLeft = mix(tealDeep, tealBright, clamp(vHeight * 1.15, 0.0, 1.0));
+    vec3 baseRight = mix(amberDeep, amberBright, clamp(vHeight * 1.15, 0.0, 1.0));
+    vec3 surfaceCol = mix(baseLeft, baseRight, side);
+
+    // Etched magnitude & phase contour isolines
+    float magIso = 1.0 - smoothstep(0.0, 0.06, abs(fract(vHeight * 13.0) - 0.5));
+    float phIso = 1.0 - smoothstep(0.0, 0.055, abs(fract(vPhase * 9.0) - 0.5));
+    float gridU = 1.0 - smoothstep(0.0, 0.045, abs(fract(vUv.x * 18.0) - 0.5));
+    float gridV = 1.0 - smoothstep(0.0, 0.045, abs(fract(vUv.y * 22.0) - 0.5));
+    float wireMesh = max(gridU, gridV) * 0.20;
+
+    // Luminous Critical Line meridian along Re(s) = 1/2 (u = 0.5)
+    float critDist = abs(vUv.x - 0.5);
+    float critLine = exp(-pow(critDist / 0.008, 2.0));
+    float critGlow = exp(-pow(critDist / 0.042, 2.0));
+    vec3 critCol = vec3(1.0, 0.88, 0.54);
+
+    // Live travelling tracer head at uv.y = 0.24 on Re(s) = 1/2 + expanding zero-crossing shockwave
+    float headDist = length(vec2((vUv.x - 0.5) * 1.15, (vUv.y - 0.24) * 1.35));
+    float headFlare = exp(-pow(headDist / 0.042, 2.0)) * 1.55;
+    float rippleRing = exp(-pow((headDist - uRippleRadius * 0.055) / 0.016, 2.0)) * uZeroFlash * 1.45;
+
+    // Incandescent white-gold flares inside non-trivial zero funnels
+    float zeroCore = pow(clamp(vZeroWell, 0.0, 1.0), 1.65) * (1.0 + 1.20 * uEqDw);
+    vec3 zeroCol = vec3(1.0, 0.94, 0.72);
+
+    // 3D surface cursor spotlight ring
+    float curMask = 0.0;
+    if (uCursorUv.z > 0.01) {
+        float cDist = length((vUv - uCursorUv.xy) * vec2(1.0, 1.12));
+        float cRing = exp(-pow((cDist - 0.032) / 0.006, 2.0));
+        float cGlow = exp(-cDist * cDist * 420.0);
+        curMask = (cRing * 0.85 + cGlow * 0.55) * uCursorUv.z;
+    }
+
+    // Equation HUD reactivity:
+    // uEqVw (zeta(s)): lights up electric-cyan phase isolines across the entire 3D relief
+    // uEqDw (Re(s) = 1/2): ignites the critical-line ridge, zero-well funnels, and shockwaves
+    float phaseHighlight = phIso * (0.14 + 0.86 * uEqVw);
+    vec3 cyanIsoCol = vec3(0.32, 0.90, 1.0);
+    float critBoost = 1.0 + 1.25 * uEqDw;
+
+    vec3 col = surfaceCol * (0.26 + 0.74 * fresnel + 0.36 * vHeight);
+    col += mix(vec3(0.24, 0.76, 0.95), vec3(1.0, 0.80, 0.36), side) * (magIso * 0.36 + wireMesh * (1.0 - 0.4 * uEqVw));
+    col += cyanIsoCol * phaseHighlight * (0.45 + 0.75 * uEqVw);
+    col += critCol * (critLine * 1.18 + critGlow * 0.28) * critBoost;
+    col += zeroCol * (zeroCore * 1.12 + headFlare + rippleRing);
+    col += vec3(0.75, 0.94, 1.0) * curMask;
+
+    // Spacecraft proximity attenuation so hull reads crisply
+    float shipDim = 1.0;
+    if (uShipScreenPos.z > 0.5) {
+        vec2 fragCss = gl_FragCoord.xy / max(uDpr, 0.5);
+        shipDim = mix(0.45, 1.0, smoothstep(25.0, 95.0, length(fragCss - uShipScreenPos.xy)));
+    }
+
+    float energy = 0.08 + 0.54 * fresnel + 0.30 * vHeight + 0.38 * magIso + 0.58 * critLine + 0.54 * zeroCore + 0.42 * phaseHighlight + 0.50 * curMask;
+    float baseAlpha = clamp(energy * vRadialMask * vis, 0.0, 0.94);
+    if (baseAlpha <= 0.004) discard;
+    gl_FragColor = vec4(col * shipDim, baseAlpha);
+}
+`;
+
+    /* Shader 5b: Terrain-Riding 3D Particle Motes across the Gravity-Well Landscape */
+    const VS_LS_MOTES = `
+precision highp float;
+
+attribute vec4 aMoteSeed; // (seedU, seedV, speed, size)
+
+uniform sampler2D uLandscapeTex;
+uniform float uFrontRow;
+uniform float uRows;
+uniform float uTime;
+uniform float uMorph;
+uniform float uDepth3D;
+
+varying vec2 vUv;
+varying float vUCoord;
+varying float vZeroWell;
+varying float vRadialMask;
+varying float vPulse;
+
+void main() {
+    vUv = position.xy;
+    float tLife = fract(aMoteSeed.y + uTime * aMoteSeed.z * 0.036);
+    float u = clamp(aMoteSeed.x + 0.035 * sin(uTime * 0.7 + aMoteSeed.x * 19.0 + tLife * 6.283), 0.04, 0.96);
+
+    vec2 eUv = (vec2(u, tLife) - vec2(0.5, 0.48)) * vec2(2.02, 1.96);
+    float rEll = length(eUv);
+    float radialMask = pow(clamp(1.0 - smoothstep(0.32, 0.98, rEll), 0.0, 1.0), 1.55);
+
+    if (radialMask <= 0.01 || uDepth3D >= 0.99 || uMorph <= 0.01) {
+        gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
+        vRadialMask = 0.0;
+        return;
+    }
+
+    float vTex = fract((uFrontRow - tLife * (uRows - 2.0) + 0.5) / uRows);
+    vec4 samp = texture2D(uLandscapeTex, vec2(u, vTex));
+    float h = samp.r;
+    float zw = samp.b;
+
+    float spine = exp(-pow((u - 0.5) / 0.035, 2.0)) * 0.14 * (1.0 - zw);
+    float funnel = pow(clamp(zw, 0.0, 1.0), 1.35) * 0.82;
+    float disp = (h * 1.42 + spine - funnel) * radialMask * uMorph * (1.0 - uDepth3D * 0.45);
+
+    vec3 localPos = vec3((u - 0.5) * ${LS_PLANE_W.toFixed(1)}, disp + 0.055, (0.5 - tLife) * ${LS_PLANE_H.toFixed(1)});
+    vec4 mvCenter = modelViewMatrix * vec4(localPos, 1.0);
+    float rad = aMoteSeed.w * (0.85 + 0.45 * zw);
+    mvCenter.xy += position.xy * rad;
+    gl_Position = projectionMatrix * mvCenter;
+
+    vUCoord = u;
+    vZeroWell = zw;
+    vRadialMask = radialMask;
+    vPulse = 0.65 + 0.35 * sin(uTime * 2.4 + aMoteSeed.x * 31.0 + aMoteSeed.y * 17.0);
+}
+`;
+
+    const FS_LS_MOTES = `
+precision highp float;
+
+uniform float uMorph;
+uniform float uDepth3D;
+uniform float uOpacity;
+uniform float uEqVw;
+uniform float uEqDw;
+
+varying vec2 vUv;
+varying float vUCoord;
+varying float vZeroWell;
+varying float vRadialMask;
+varying float vPulse;
+
+void main() {
+    float r2 = dot(vUv, vUv);
+    if (r2 > 1.0 || vRadialMask <= 0.01) discard;
+    float glow = exp(-r2 * 4.5);
+    float side = smoothstep(0.44, 0.56, vUCoord);
+    vec3 col = mix(vec3(0.24, 0.86, 1.00), vec3(1.00, 0.78, 0.34), side);
+    col = mix(col, vec3(1.00, 0.95, 0.76), clamp(vZeroWell * 0.85 + 0.25 * uEqDw, 0.0, 1.0));
+    col += vec3(0.20, 0.65, 0.95) * uEqVw * 0.35;
+    float vis = (1.0 - uDepth3D) * uMorph * uOpacity;
+    float alpha = clamp(glow * vRadialMask * vPulse * (0.48 + 0.36 * vZeroWell) * vis, 0.0, 0.95);
+    if (alpha <= 0.004) discard;
+    gl_FragColor = vec4(col * alpha, alpha);
+}
+`;
+
+    function buildLsMotesGeometry(THREE) {
+        const quadPos = new Float32Array([
+            -1, -1, 0,
+             1, -1, 0,
+             1,  1, 0,
+            -1,  1, 0
+        ]);
+        const quadIdx = [0, 1, 2, 0, 2, 3];
+        const geo = new THREE.InstancedBufferGeometry();
+        geo.setAttribute("position", new THREE.BufferAttribute(quadPos, 3));
+        geo.setIndex(quadIdx);
+
+        const seeds = new Float32Array(LS_MOTE_COUNT * 4);
+        for (let i = 0; i < LS_MOTE_COUNT; i++) {
+            const i4 = i * 4;
+            const h1 = ((Math.sin(i * 127.1 + 31.7) * 43758.5453) % 1 + 1) % 1;
+            const h2 = ((Math.sin(i * 269.5 + 17.3) * 43758.5453) % 1 + 1) % 1;
+            const h3 = ((Math.sin(i * 419.2 + 59.1) * 43758.5453) % 1 + 1) % 1;
+            seeds[i4]     = 0.06 + 0.88 * h1;
+            seeds[i4 + 1] = h2;
+            seeds[i4 + 2] = 0.55 + 0.95 * h3;
+            seeds[i4 + 3] = 0.022 + 0.024 * ((h1 * 0.5 + h3 * 0.5));
+        }
+        geo.setAttribute("aMoteSeed", new THREE.InstancedBufferAttribute(seeds, 4));
+        geo.instanceCount = LS_MOTE_COUNT;
+        return geo;
+    }
+
     class RiemannZetaStage {
         constructor() {
             this.THREE = null;
@@ -1940,6 +2295,36 @@ void main() {
             this.glintMat = null;
             this.glintMesh = null;
 
+            this.landscapeGroup = null;
+            this.landscapeGeo = null;
+            this.landscapeMat = null;
+            this.landscapeMesh = null;
+            this.landscapeTex = null;
+            this.lsMotesGeo = null;
+            this.lsMotesMat = null;
+            this.lsMotesMesh = null;
+            this._lsData = null;
+            this._lsFrontRow = LS_ROWS - 1;
+            this._lsFrontT = TRAIL_START_T + 0.24 * LS_T_SPAN;
+            this._lsEvalTmp = { re: 0.0, im: 0.0 };
+            this._lsProbeTmp = { re: 0.0, im: 0.0 };
+            this._lsZeroTmp = { re: 0.0, im: 0.0, Z: 0.0 };
+            this._lsCursorUv = null;
+            this._lsCursorTarget = { u: 0.5, v: 0.24, active: false, sigma: 0.5, t: 4.0, mag: 0.0 };
+            this._lsZeros = [];
+            this._lastZeroScanT = NaN;
+            this._projScratchVec = null;
+            this._projected3D = {
+                head: { x: 0, y: 0, visible: false },
+                poleAnchor: { x: 0, y: 0, visible: false },
+                tealAnchor: { x: 0, y: 0, visible: false },
+                stripLeft: [{ x: 0, y: 0, visible: false }, { x: 0, y: 0, visible: false }],
+                stripRight: [{ x: 0, y: 0, visible: false }, { x: 0, y: 0, visible: false }],
+                critLine: Array.from({ length: 7 }, () => ({ x: 0, y: 0, visible: false })),
+                zeros: [],
+                flowVectors: []
+            };
+
             this._unfoldElapsed = 0.0;
             // Strictly monotonic unbounded trail parameter (starts at 4.0, NEVER wraps or resets)
             this.trailHeadT = TRAIL_START_T;
@@ -1961,6 +2346,7 @@ void main() {
             this._orbitAngle = 0.0;
 
             this._shipPosUniform = null;
+            this._vpWidth = 1440;
             this._vpHeight = 900;
             this._isNarrow = false;
             this._scale = 3.25;
@@ -1992,6 +2378,10 @@ void main() {
             this._pointerNDC = { x: 0.0, y: 0.0, active: false };
             this._projVec = null;
             this._centred = false;
+            this._eqVw = 0;
+            this._eqDw = 0;
+            this._screenCenterVec = null;
+            this._screenCenter = { x: 860, y: 450, radiusPx: 220 };
             this._initialized = false;
         }
 
@@ -2025,6 +2415,7 @@ void main() {
             const w = (ctx && ctx.width) || (typeof window !== "undefined" ? window.innerWidth : 1440);
             const h = (ctx && ctx.height) || (typeof window !== "undefined" ? window.innerHeight : 900);
             const dpr = (ctx && ctx.dpr) || (typeof window !== "undefined" ? Math.min(window.devicePixelRatio || 1, 2) : 1);
+            this._vpWidth = w;
             this._vpHeight = h;
             this._isNarrow = w < 760 || w < h * 0.95;
             this._scale = computeScale(w, h);
@@ -2034,6 +2425,8 @@ void main() {
 
             this._shipPosUniform = new THREE.Vector3(0, 0, 0);
             this._headPosUniform = new THREE.Vector3(0, 0, 0);
+            this._lsCursorUv = new THREE.Vector3(0.5, 0.24, 0.0);
+            this._projScratchVec = new THREE.Vector3();
             const resVec = new THREE.Vector2(w * dpr, h * dpr);
 
             // 0. Supercluster Volumetric Nebula (z = -0.10, fog: false, depthWrite: false)
@@ -2062,150 +2455,7 @@ void main() {
             this.continuumMesh.renderOrder = 0;
             this.spinGroup.add(this.continuumMesh);
 
-            // 0b. Procedural fwidth() Complex-Plane Coordinate Quad (z = -0.06, fog: false, anchored at z=0 in 3D)
-            const builtCoord = buildCoordGridGeometry(THREE);
-            this.coordGridGeo = builtCoord.geo;
-            this.coordGridMat = new THREE.ShaderMaterial({
-                vertexShader: VS_COORD_GRID,
-                fragmentShader: FS_COORD_GRID,
-                uniforms: {
-                    uScale: { value: this._scale },
-                    uMorph: { value: 0.0 },
-                    uDepth3D: { value: 0.0 },
-                    uOpacity: { value: 1.0 },
-                    uCursorLocal: { value: this._cursorLocal },
-                    uHoverIntensity: { value: 0.0 }
-                },
-                extensions: { derivatives: true },
-                transparent: true,
-                depthWrite: false,
-                depthTest: false,
-                fog: false,
-                side: THREE.DoubleSide,
-                blending: THREE.AdditiveBlending
-            });
-            this.coordGridMesh = new THREE.Mesh(this.coordGridGeo, this.coordGridMat);
-            this.coordGridMesh.frustumCulled = false;
-            this.coordGridMesh.renderOrder = 0;
-            this.spinGroup.add(this.coordGridMesh);
-
-            this.coordLabelTex = buildCoordLabelsTexture(THREE);
-            if (this.coordLabelTex) {
-                this.coordLabelsGeo = new THREE.PlaneGeometry(2.0, 2.0, 1, 1);
-                this.coordLabelsMat = new THREE.ShaderMaterial({
-                    vertexShader: VS_COORD_LABELS,
-                    fragmentShader: FS_COORD_LABELS,
-                    uniforms: {
-                        uLabelTex: { value: this.coordLabelTex },
-                        uScale: { value: this._scale },
-                        uMorph: { value: 0.0 },
-                        uDepth3D: { value: 0.0 },
-                        uOpacity: { value: 1.0 }
-                    },
-                    transparent: true,
-                    depthWrite: false,
-                    depthTest: false,
-                    fog: false,
-                    side: THREE.DoubleSide,
-                    blending: THREE.AdditiveBlending
-                });
-                this.coordLabelsMesh = new THREE.Mesh(this.coordLabelsGeo, this.coordLabelsMat);
-                this.coordLabelsMesh.frustumCulled = false;
-                this.coordLabelsMesh.visible = true;
-                this.coordLabelsMesh.renderOrder = 0;
-                this.spinGroup.add(this.coordLabelsMesh);
-            }
-
-            // 0c. Frameless Hairline Callouts (z = 0.02, LDR only)
-            this.calloutLinesGeo = buildCalloutsGeometry(THREE).geo;
-            this.calloutLinesMat = new THREE.ShaderMaterial({
-                vertexShader: VS_CALLOUT_LINES,
-                fragmentShader: FS_CALLOUT_LINES,
-                uniforms: {
-                    uScale: { value: this._scale },
-                    uResolution: { value: resVec },
-                    uDpr: { value: dpr },
-                    uMorph: { value: 0.0 },
-                    uDepth3D: { value: 0.0 },
-                    uOpacity: { value: 1.0 }
-                },
-                transparent: true,
-                depthWrite: false,
-                depthTest: false,
-                fog: false,
-                side: THREE.DoubleSide,
-                blending: THREE.AdditiveBlending
-            });
-            this.calloutLinesMesh = new THREE.Mesh(this.calloutLinesGeo, this.calloutLinesMat);
-            this.calloutLinesMesh.frustumCulled = false;
-            this.calloutLinesMesh.renderOrder = 3;
-            this.spinGroup.add(this.calloutLinesMesh);
-
-            this.calloutTex = buildCalloutsTexture(THREE);
-            if (this.calloutTex) {
-                this.calloutLabelsGeo = new THREE.PlaneGeometry(2.0, 2.0, 1, 1);
-                this.calloutLabelsMat = new THREE.ShaderMaterial({
-                    vertexShader: VS_CALLOUT_LABELS,
-                    fragmentShader: FS_CALLOUT_LABELS,
-                    uniforms: {
-                        uCalloutTex: { value: this.calloutTex },
-                        uScale: { value: this._scale },
-                        uMorph: { value: 0.0 },
-                        uDepth3D: { value: 0.0 },
-                        uOpacity: { value: 1.0 }
-                    },
-                    transparent: true,
-                    depthWrite: false,
-                    depthTest: false,
-                    fog: false,
-                    side: THREE.DoubleSide,
-                    blending: THREE.AdditiveBlending
-                });
-                this.calloutLabelsMesh = new THREE.Mesh(this.calloutLabelsGeo, this.calloutLabelsMat);
-                this.calloutLabelsMesh.frustumCulled = false;
-                this.calloutLabelsMesh.renderOrder = 3;
-                this.spinGroup.add(this.calloutLabelsMesh);
-            }
-
-            // 1. Original conformal s -> ζ(s) dipole lattice + faint Cartesian grid + 3D zero spine
-            this.fieldLutTex = buildFieldStrengthLUT(THREE);
-            const builtLat = buildConformalLatticeGeometry(THREE);
-            this.latticeGeo = builtLat.geo;
-            this._curvesData = builtLat.curvesData || [];
-            this.latticeMat = new THREE.ShaderMaterial({
-                vertexShader: VS_LATTICE,
-                fragmentShader: FS_LATTICE,
-                uniforms: {
-                    uMorph: { value: 0.0 },
-                    uDepth3D: { value: 0.0 },
-                    uHeightScale: { value: 1.45 },
-                    uScale: { value: this._scale },
-                    uResolution: { value: resVec },
-                    uDpr: { value: dpr },
-                    uTime: { value: 0.0 },
-                    uFieldLut: { value: this.fieldLutTex },
-                    uHoverLineId: { value: -1.0 },
-                    uHoverStrength: { value: 0.0 },
-                    uShipScreenPos: { value: this._shipPosUniform },
-                    uHeadPos: { value: this._headPosUniform },
-                    uZeroFlash: { value: 0.0 },
-                    uRippleRadius: { value: 0.0 },
-                    uBorwein: { value: BORWEIN_GRID.weights },
-                    uLogK: { value: BORWEIN_GRID.logK },
-                    uOpacity: { value: 1.0 }
-                },
-                transparent: true,
-                depthWrite: false,
-                depthTest: false,
-                fog: false,
-                side: THREE.DoubleSide,
-                blending: THREE.AdditiveBlending
-            });
-            this.latticeMesh = new THREE.Mesh(this.latticeGeo, this.latticeMat);
-            this.latticeMesh.frustumCulled = false;
-            this.latticeMesh.renderOrder = 1;
-            this.spinGroup.add(this.latticeMesh);
-
+            // 0b-4: Old helix/lattice/2D grid removed — keep only the new 3D Gravity-Well Topography + nebula + stars + glints
             // 1b. Dim parallax background stars
             const builtStars = buildDimStarsGeometry(THREE);
             this.dimStarsGeo = builtStars.geo;
@@ -2229,113 +2479,7 @@ void main() {
             this.dimStarsMesh.renderOrder = 0;
             this.scene.add(this.dimStarsMesh);
 
-            // 1c. 2,000 Conformal Stardust Motes drifting slowly along streamlines
-            const builtMotes = buildMotesGeometry(THREE, this._curvesData);
-            this._motesState = builtMotes;
-            this.motesGeo = builtMotes.geo;
-            this.motesMat = new THREE.ShaderMaterial({
-                vertexShader: VS_MOTES,
-                fragmentShader: FS_MOTES,
-                uniforms: {
-                    uTime: { value: 0.0 },
-                    uMorph: { value: 0.0 },
-                    uDepth3D: { value: 0.0 },
-                    uHeightScale: { value: 1.45 },
-                    uScale: { value: this._scale },
-                    uResolution: { value: resVec },
-                    uDpr: { value: dpr },
-                    uCursorLocal: { value: this._cursorLocal },
-                    uHoverIntensity: { value: 0.0 },
-                    uOpacity: { value: 1.0 }
-                },
-                transparent: true,
-                depthWrite: false,
-                depthTest: false,
-                fog: false,
-                side: THREE.DoubleSide,
-                blending: THREE.AdditiveBlending
-            });
-            this.motesMesh = new THREE.Mesh(this.motesGeo, this.motesMat);
-            this.motesMesh.frustumCulled = false;
-            this.motesMesh.renderOrder = 1;
-            this.spinGroup.add(this.motesMesh);
-
-            // 1e. Thin rotating accretion source ring + whisper-soft radial volumetric haze (alpha <= 0.05)
-            this.accretionGeo = new THREE.PlaneGeometry(2.0, 2.0, 1, 1);
-            this.accretionMat = new THREE.ShaderMaterial({
-                vertexShader: VS_ACCRETION,
-                fragmentShader: FS_ACCRETION,
-                uniforms: {
-                    uTime: { value: 0.0 },
-                    uMorph: { value: 0.0 },
-                    uScale: { value: this._scale },
-                    uOpacity: { value: 1.0 }
-                },
-                transparent: true,
-                depthWrite: false,
-                depthTest: false,
-                side: THREE.DoubleSide,
-                blending: THREE.AdditiveBlending
-            });
-            this.accretionMesh = new THREE.Mesh(this.accretionGeo, this.accretionMat);
-            this.accretionMesh.frustumCulled = false;
-            this.accretionMesh.renderOrder = 1;
-            this.spinGroup.add(this.accretionMesh);
-
-            // 2. Single continuous 1,600-segment dual-layer ribbon (14px aura + 3.0px core, shared VBO)
-            const builtTrail = buildLiveTrailGeometry(THREE);
-            this.trailGeo = builtTrail.geo;
-            this.trailStartAttr = builtTrail.startAttr;
-            this.trailEndAttr = builtTrail.endAttr;
-            this.trailSegStart = builtTrail.segStart;
-            this.trailSegEnd = builtTrail.segEnd;
-
-            const sharedTrailUniforms = {
-                uTrailHeadT: { value: this.trailHeadT },
-                uWindowSpan: { value: (2.0 * TWO_PI) / Math.log(12.0 / TWO_PI) },
-                uMorph: { value: 0.0 },
-                uOriginFlash: { value: 0.0 },
-                uDepth3D: { value: 0.0 },
-                uHeightScale: { value: 1.45 },
-                uScale: { value: this._scale },
-                uResolution: { value: resVec },
-                uDpr: { value: dpr },
-                uShipScreenPos: { value: this._shipPosUniform },
-                uBloomThreshold: { value: this._bloomThreshold },
-                uOpacity: { value: 1.0 }
-            };
-
-            this.trailAuraMat = new THREE.ShaderMaterial({
-                vertexShader: VS_TRAIL,
-                fragmentShader: FS_TRAIL,
-                uniforms: Object.assign({}, sharedTrailUniforms, { uIsAura: { value: 1.0 } }),
-                transparent: true,
-                depthWrite: false,
-                depthTest: false,
-                side: THREE.DoubleSide,
-                blending: THREE.AdditiveBlending
-            });
-            this.trailAuraMesh = new THREE.Mesh(this.trailGeo, this.trailAuraMat);
-            this.trailAuraMesh.frustumCulled = false;
-            this.trailAuraMesh.renderOrder = 2;
-            this.spinGroup.add(this.trailAuraMesh);
-
-            this.trailMat = new THREE.ShaderMaterial({
-                vertexShader: VS_TRAIL,
-                fragmentShader: FS_TRAIL,
-                uniforms: Object.assign({}, sharedTrailUniforms, { uIsAura: { value: 0.0 } }),
-                transparent: true,
-                depthWrite: false,
-                depthTest: false,
-                side: THREE.DoubleSide,
-                blending: THREE.AdditiveBlending
-            });
-            this.trailMesh = new THREE.Mesh(this.trailGeo, this.trailMat);
-            this.trailMesh.frustumCulled = false;
-            this.trailMesh.renderOrder = 3;
-            this.spinGroup.add(this.trailMesh);
-
-            // 3. Strictly transient pinpoint origin flash + live head glint + dynamic 3D zero nodes
+            // 3. Strictly transient zero-crossing flash + live head glint + 3D zero-funnel star beacons
             const builtGlint = buildGlintGeometry(THREE);
             this.glintGeo = builtGlint.geo;
             this.glintPosAttr = builtGlint.posAttr;
@@ -2359,80 +2503,259 @@ void main() {
             this.glintMesh.renderOrder = 4;
             this.spinGroup.add(this.glintMesh);
 
-            // 4. 3D Uncoil Spatial Anatomy (Central t-axis, Floor Re Wave, Side Im Wave, Dashed Drop-Lines + Dots)
-            const ribbonUniforms = {
-                uScale: { value: this._scale },
-                uDepth3D: { value: 0.0 },
-                uMorph: { value: 0.0 },
-                uResolution: { value: resVec },
-                uDpr: { value: dpr },
-                uOpacity: { value: 1.0 }
-            };
-            this.axes3DMat = new THREE.ShaderMaterial({
-                vertexShader: VS_3D_RIBBON,
-                fragmentShader: FS_3D_RIBBON,
-                uniforms: ribbonUniforms,
+            // 7. Sculptural 3D |ζ(σ + it)| Relief Landscape (Default mode, 1-click morphs to 3D Helix)
+            this.landscapeGroup = new THREE.Group();
+            this.landscapeGroup.rotation.set(0.58, -0.34, -0.10);
+            this.rootGroup.add(this.landscapeGroup);
+
+            this._lsData = new Uint8Array(LS_COLS * LS_ROWS * 4);
+            this.landscapeTex = new THREE.DataTexture(this._lsData, LS_COLS, LS_ROWS, THREE.RGBAFormat);
+            this.landscapeTex.wrapS = THREE.ClampToEdgeWrapping;
+            this.landscapeTex.wrapT = THREE.RepeatWrapping;
+            this.landscapeTex.minFilter = THREE.LinearFilter;
+            this.landscapeTex.magFilter = THREE.LinearFilter;
+            this.landscapeTex.generateMipmaps = false;
+
+            const dtRow = LS_T_SPAN / LS_ROWS;
+            const frontT = this.trailHeadT + 0.24 * LS_T_SPAN;
+            this._lsFrontRow = LS_ROWS - 1;
+            this._lsFrontT = frontT;
+            for (let r = 0; r < LS_ROWS; r++) {
+                const tRow = frontT - (LS_ROWS - 1 - r) * dtRow;
+                this._writeLandscapeRow(r, tRow);
+            }
+            this.landscapeTex.needsUpdate = true;
+
+            this.landscapeGeo = new THREE.PlaneGeometry(LS_PLANE_W, LS_PLANE_H, 112, 144);
+            this.landscapeGeo.rotateX(-Math.PI * 0.5);
+            this.landscapeMat = new THREE.ShaderMaterial({
+                vertexShader: VS_LANDSCAPE,
+                fragmentShader: FS_LANDSCAPE,
+                uniforms: {
+                    uLandscapeTex: { value: this.landscapeTex },
+                    uFrontRow: { value: this._lsFrontRow },
+                    uCols: { value: LS_COLS },
+                    uRows: { value: LS_ROWS },
+                    uScale: { value: this._scale },
+                    uTime: { value: 0.0 },
+                    uMorph: { value: 0.0 },
+                    uDepth3D: { value: 0.0 },
+                    uOpacity: { value: 1.0 },
+                    uZeroFlash: { value: 0.0 },
+                    uRippleRadius: { value: 0.0 },
+                    uEqVw: { value: 0.0 },
+                    uEqDw: { value: 0.0 },
+                    uDpr: { value: dpr },
+                    uShipScreenPos: { value: this._shipPosUniform },
+                    uCursorUv: { value: this._lsCursorUv }
+                },
                 transparent: true,
-                depthWrite: false,
-                depthTest: false,
+                depthWrite: true,
+                depthTest: true,
                 fog: false,
                 side: THREE.DoubleSide,
-                blending: THREE.AdditiveBlending
+                extensions: { derivatives: true }
             });
-            this.axes3DGeo = buildAxes3DGeometry(THREE).geo;
-            this.axes3DMesh = new THREE.Mesh(this.axes3DGeo, this.axes3DMat);
-            this.axes3DMesh.frustumCulled = false;
-            this.axes3DMesh.renderOrder = 2;
-            this.axes3DMesh.visible = false;
-            this.spinGroup.add(this.axes3DMesh);
+            this.landscapeMesh = new THREE.Mesh(this.landscapeGeo, this.landscapeMat);
+            this.landscapeMesh.frustumCulled = false;
+            this.landscapeMesh.renderOrder = 2;
+            this.landscapeGroup.add(this.landscapeMesh);
 
-            this._waves3DState = buildWaves3DGeometry(THREE);
-            this.waves3DGeo = this._waves3DState.geo;
-            this.waves3DMesh = new THREE.Mesh(this.waves3DGeo, this.axes3DMat);
-            this.waves3DMesh.frustumCulled = false;
-            this.waves3DMesh.renderOrder = 3;
-            this.waves3DMesh.visible = false;
-            this.spinGroup.add(this.waves3DMesh);
-
-            this._dropLinesState = buildDropLinesGeometry(THREE);
-            this.dropLinesGeo = this._dropLinesState.geo;
-            this.dropLinesMesh = new THREE.Mesh(this.dropLinesGeo, this.axes3DMat);
-            this.dropLinesMesh.frustumCulled = false;
-            this.dropLinesMesh.renderOrder = 3;
-            this.dropLinesMesh.visible = false;
-            this.spinGroup.add(this.dropLinesMesh);
-
-            this._dropDotsState = buildDropDotsGeometry(THREE);
-            this.dropDotsGeo = this._dropDotsState.geo;
-            this.dropDotsMat = new THREE.ShaderMaterial({
-                vertexShader: VS_3D_DOT,
-                fragmentShader: FS_3D_DOT,
+            // 7b. 1,800 Terrain-Riding 3D Particle Motes across the Gravity-Well Landscape
+            this.lsMotesGeo = buildLsMotesGeometry(THREE);
+            this.lsMotesMat = new THREE.ShaderMaterial({
+                vertexShader: VS_LS_MOTES,
+                fragmentShader: FS_LS_MOTES,
                 uniforms: {
-                    uScale: { value: this._scale },
-                    uDepth3D: { value: 0.0 },
+                    uLandscapeTex: { value: this.landscapeTex },
+                    uFrontRow: { value: this._lsFrontRow },
+                    uRows: { value: LS_ROWS },
+                    uTime: { value: 0.0 },
                     uMorph: { value: 0.0 },
-                    uResolution: { value: resVec },
-                    uDpr: { value: dpr },
-                    uOpacity: { value: 1.0 }
+                    uDepth3D: { value: 0.0 },
+                    uOpacity: { value: 1.0 },
+                    uEqVw: { value: 0.0 },
+                    uEqDw: { value: 0.0 }
                 },
                 transparent: true,
                 depthWrite: false,
-                depthTest: false,
+                depthTest: true,
                 fog: false,
                 side: THREE.DoubleSide,
                 blending: THREE.AdditiveBlending
             });
-            this.dropDotsMesh = new THREE.Mesh(this.dropDotsGeo, this.dropDotsMat);
-            this.dropDotsMesh.frustumCulled = false;
-            this.dropDotsMesh.renderOrder = 4;
-            this.dropDotsMesh.visible = false;
-            this.spinGroup.add(this.dropDotsMesh);
+            this.lsMotesMesh = new THREE.Mesh(this.lsMotesGeo, this.lsMotesMat);
+            this.lsMotesMesh.frustumCulled = false;
+            this.lsMotesMesh.renderOrder = 3;
+            this.landscapeGroup.add(this.lsMotesMesh);
 
-            // Initial trail fill at trailHeadT = 4.0
-            const initDensity = Math.log(Math.max(this.trailHeadT, 12.0) / TWO_PI);
-            this._rebuildTrailBuffer(this.trailHeadT, (2.35 * TWO_PI) / initDensity, false);
+            this._syncLsZeros(this.trailHeadT);
+
+            // Initial zero & readout sync (no old trail buffer needed)
             this._syncSimTag();
             this._initialized = true;
+        }
+
+        _syncLsZeros(headT) {
+            const tMin = Math.max(10.0, headT - 0.76 * LS_T_SPAN);
+            const tMax = headT + 0.24 * LS_T_SPAN;
+            if (!Number.isFinite(this._lastZeroScanT) || Math.abs(headT - this._lastZeroScanT) > 2.0) {
+                this._lsZeros.length = 0;
+                const tmp = this._lsZeroTmp;
+                const step = 0.08;
+                evalZetaCriticalHybrid(tMin, tmp);
+                let prevZ = tmp.Z;
+                let prevT = tMin;
+                for (let t = tMin + step; t <= tMax; t += step) {
+                    evalZetaCriticalHybrid(t, tmp);
+                    if (prevZ * tmp.Z <= 0.0 && (prevZ !== 0.0 || tmp.Z !== 0.0)) {
+                        const denom = prevZ - tmp.Z;
+                        const frac = Math.abs(denom) > 1e-12 ? (prevZ / denom) : 0.5;
+                        this._lsZeros.push(prevT + Math.max(0.0, Math.min(1.0, frac)) * step);
+                    }
+                    prevZ = tmp.Z;
+                    prevT = t;
+                }
+                this._lastZeroScanT = headT;
+                return;
+            }
+            // Incremental scan ahead and prune behind
+            while (this._lsZeros.length && this._lsZeros[0] < tMin) {
+                this._lsZeros.shift();
+            }
+            const scanFrom = this._lastZeroScanT + 0.24 * LS_T_SPAN;
+            if (tMax > scanFrom + 0.04) {
+                const tmp = this._lsZeroTmp;
+                const step = 0.08;
+                evalZetaCriticalHybrid(scanFrom, tmp);
+                let prevZ = tmp.Z;
+                let prevT = scanFrom;
+                for (let t = scanFrom + step; t <= tMax; t += step) {
+                    evalZetaCriticalHybrid(t, tmp);
+                    if (prevZ * tmp.Z <= 0.0 && (prevZ !== 0.0 || tmp.Z !== 0.0)) {
+                        const denom = prevZ - tmp.Z;
+                        const frac = Math.abs(denom) > 1e-12 ? (prevZ / denom) : 0.5;
+                        const g = prevT + Math.max(0.0, Math.min(1.0, frac)) * step;
+                        if (!this._lsZeros.length || g - this._lsZeros[this._lsZeros.length - 1] > 0.2) {
+                            this._lsZeros.push(g);
+                        }
+                    }
+                    prevZ = tmp.Z;
+                    prevT = t;
+                }
+                this._lastZeroScanT = headT;
+            }
+        }
+
+        _projectLandscapeUV(u, uvY, yDisp, out) {
+            const res = out || { x: 0, y: 0, visible: false };
+            if (!this._camera || !this.landscapeGroup || !this._projScratchVec) {
+                res.visible = false;
+                return res;
+            }
+            const lx = (u - 0.5) * LS_PLANE_W;
+            const lz = (0.5 - uvY) * LS_PLANE_H;
+            this._projScratchVec.set(lx, yDisp || 0.0, lz).applyMatrix4(this.landscapeGroup.matrixWorld).project(this._camera);
+            res.x = (this._projScratchVec.x * 0.5 + 0.5) * this._vpWidth;
+            res.y = (-this._projScratchVec.y * 0.5 + 0.5) * this._vpHeight;
+            res.visible = this._projScratchVec.z > -1.0 && this._projScratchVec.z < 1.0;
+            return res;
+        }
+
+        _updateProjected3D(headT) {
+            const p = this._projected3D;
+            const uRe0 = (0.0 - LS_SIGMA_MIN) / (LS_SIGMA_MAX - LS_SIGMA_MIN);
+            const uRe1 = (1.0 - LS_SIGMA_MIN) / (LS_SIGMA_MAX - LS_SIGMA_MIN);
+            this._projectLandscapeUV(0.5, 0.24, 0.05, p.head);
+            this._projectLandscapeUV(uRe1, 0.38, 0.42, p.poleAnchor);
+            this._projectLandscapeUV(0.22, 0.48, 0.34, p.tealAnchor);
+            this._projectLandscapeUV(uRe0, 0.14, 0.0, p.stripLeft[0]);
+            this._projectLandscapeUV(uRe0, 0.86, 0.0, p.stripLeft[1]);
+            this._projectLandscapeUV(uRe1, 0.14, 0.0, p.stripRight[0]);
+            this._projectLandscapeUV(uRe1, 0.86, 0.0, p.stripRight[1]);
+            for (let i = 0; i < p.critLine.length; i++) {
+                const uvY = 0.10 + (i / (p.critLine.length - 1)) * 0.78;
+                this._projectLandscapeUV(0.5, uvY, 0.06, p.critLine[i]);
+            }
+
+            p.zeros.length = 0;
+            for (let i = 0; i < this._lsZeros.length; i++) {
+                const gamma = this._lsZeros[i];
+                const uvY = 0.24 + (headT - gamma) / LS_T_SPAN;
+                if (uvY < 0.10 || uvY > 0.88) continue;
+                const eU = (0.5 - 0.5) * 2.02;
+                const eV = (uvY - 0.48) * 1.96;
+                const rEll = Math.hypot(eU, eV);
+                const s = Math.max(0.0, Math.min(1.0, (rEll - 0.32) / (0.98 - 0.32)));
+                const radMask = Math.pow(1.0 - (s * s * (3.0 - 2.0 * s)), 1.55);
+                if (radMask < 0.08) continue;
+                const pt = this._projectLandscapeUV(0.5, uvY, -0.62 * radMask);
+                if (pt.visible) {
+                    p.zeros.push({ gamma, x: pt.x, y: pt.y, alpha: Math.min(1.0, radMask * 1.25) });
+                }
+            }
+
+            // 12 surface tangent flow vectors flowing across the tilted 3D terrain toward Re(s)=1/2
+            p.flowVectors.length = 0;
+            const uCols = [0.18, 0.34, 0.66, 0.82];
+            const vRows = [0.22, 0.48, 0.72];
+            for (let ri = 0; ri < vRows.length; ri++) {
+                for (let ci = 0; ci < uCols.length; ci++) {
+                    const u0 = uCols[ci], v0 = vRows[ri];
+                    const du = (0.5 - u0) * 0.20;
+                    const dv = 0.07;
+                    const a = this._projectLandscapeUV(u0, v0, 0.18);
+                    const b = this._projectLandscapeUV(u0 + du, v0 + dv, 0.14);
+                    if (a.visible && b.visible) {
+                        p.flowVectors.push({ x0: a.x, y0: a.y, x1: b.x, y1: b.y });
+                    }
+                }
+            }
+        }
+
+        _writeLandscapeRow(rowIdx, tVal) {
+            if (!this._lsData) return;
+            const data = this._lsData;
+            const tmp = this._lsEvalTmp;
+            const rowBase = rowIdx * LS_COLS * 4;
+            const tSafe = Math.max(0.5, tVal);
+            for (let c = 0; c < LS_COLS; c++) {
+                const u = c / (LS_COLS - 1);
+                const sigma = LS_SIGMA_MIN + u * (LS_SIGMA_MAX - LS_SIGMA_MIN);
+                evalZetaComplex(sigma, tSafe, tmp);
+                const mag = Math.hypot(tmp.re, tmp.im);
+                const h = Math.min(1.0, Math.log(1.0 + mag) / 2.25);
+                const ph = ((Math.atan2(tmp.im, tmp.re) / TWO_PI) + 1.0) % 1.0;
+                const zw = Math.exp(-(mag * mag) / 0.10);
+                const idx = rowBase + c * 4;
+                data[idx] = Math.round(h * 255);
+                data[idx + 1] = Math.round(ph * 255);
+                data[idx + 2] = Math.round(zw * 255);
+                data[idx + 3] = 255;
+            }
+        }
+
+        _advanceLandscapeRing(headT) {
+            if (!this.landscapeTex || !this._lsData) return 0.0;
+            const dtRow = LS_T_SPAN / LS_ROWS;
+            const targetFrontT = headT + 0.24 * LS_T_SPAN;
+            if (targetFrontT - this._lsFrontT > LS_T_SPAN) {
+                this._lsFrontT = targetFrontT - LS_T_SPAN;
+            }
+            let wrote = false;
+            let guard = 0;
+            while (targetFrontT >= this._lsFrontT + dtRow && guard < LS_ROWS) {
+                this._lsFrontRow = (this._lsFrontRow + 1) % LS_ROWS;
+                this._lsFrontT += dtRow;
+                this._writeLandscapeRow(this._lsFrontRow, this._lsFrontT);
+                wrote = true;
+                guard++;
+            }
+            if (wrote) {
+                this.landscapeTex.needsUpdate = true;
+            }
+            const frac = Math.max(0.0, Math.min(1.0, (targetFrontT - this._lsFrontT) / dtRow));
+            return this._lsFrontRow + frac;
         }
 
         /* Populate all 1,600 segments in-place (zero allocations) and detect dynamic Z(t) zeros */
@@ -2499,9 +2822,7 @@ void main() {
             const zStr = this._lastDetectedZero !== null
                 ? `ζ(½ + ${this._lastDetectedZero.toFixed(4)}i) = 0`
                 : `ζ(½ + ${this.trailHeadT.toFixed(2)}i)`;
-            return this._target3D > 0.5
-                ? `3D |ζ(s)| Relief · ${zStr} · Click for 2D map`
-                : `${zStr} · Click for 3D relief`;
+            return `3D |ζ(s)| Gravity-Well Relief · ${zStr} · Critical Line Re(s) = ½`;
         }
 
         _syncSimTag() {
@@ -2525,7 +2846,13 @@ void main() {
                 im: this._headPos.im,
                 Z: this._prevHeadZ,
                 lastDetectedZero: this._lastDetectedZero,
-                is3D: this._target3D > 0.5
+                is3D: this._target3D > 0.5,
+                screenCenter: {
+                    x: this._screenCenter.x,
+                    y: this._screenCenter.y,
+                    radiusPx: this._screenCenter.radiusPx
+                },
+                proj3D: this._depth3D < 0.5 ? this._projected3D : null
             };
         }
 
@@ -2605,29 +2932,72 @@ void main() {
         _updateCursorPlane(ptrX, ptrY, dt) {
             const holdingLens = this._isHolding && (performance.now() - this._holdDownAt >= 200);
             const active = this._cursorScreen.active && !holdingLens && Number.isFinite(ptrX) && Number.isFinite(ptrY);
+            const isLandscape = this._depth3D < 0.5 && Boolean(this.landscapeGroup);
 
-            if (active && this._camera && this._raycaster && this._planeZ0 && this.spinGroup) {
+            if (active && this._camera && this._raycaster && this._planeZ0) {
                 this._ndcVec.set(ptrX, -ptrY);
                 this._raycaster.setFromCamera(this._ndcVec, this._camera);
-                this._planeNormal.set(0, 0, 1).transformDirection(this.spinGroup.matrixWorld);
-                this._planePt.set(0, 0, 0).applyMatrix4(this.spinGroup.matrixWorld);
-                this._planeZ0.setFromNormalAndCoplanarPoint(this._planeNormal, this._planePt);
 
-                if (this._raycaster.ray.intersectPlane(this._planeZ0, this._hitVec)) {
-                    this.spinGroup.worldToLocal(this._hitVec);
-                    const worldUnit = Math.max(this._scale * 0.28 * 1.25, 1e-4);
-                    const lx = this._hitVec.x / worldUnit;
-                    const ly = this._hitVec.y / worldUnit;
-                    this._cursorTarget.x = lx;
-                    this._cursorTarget.y = ly;
-                    const inBounds = Math.abs(lx) < 5.5 && Math.abs(ly) < 4.5 && lx > -3.6;
-                    const targetInt = inBounds ? 1.0 : 0.0;
-                    this._hoverIntensity += (targetInt - this._hoverIntensity) * Math.min(1.0, dt * 10.0);
-                } else {
-                    this._hoverIntensity += (0.0 - this._hoverIntensity) * Math.min(1.0, dt * 8.0);
+                if (isLandscape) {
+                    this._planeNormal.set(0, 1, 0).transformDirection(this.landscapeGroup.matrixWorld);
+                    this._planePt.set(0, 0, 0).applyMatrix4(this.landscapeGroup.matrixWorld);
+                    this._planeZ0.setFromNormalAndCoplanarPoint(this._planeNormal, this._planePt);
+
+                    if (this._raycaster.ray.intersectPlane(this._planeZ0, this._hitVec)) {
+                        this.landscapeGroup.worldToLocal(this._hitVec);
+                        const u = this._hitVec.x / LS_PLANE_W + 0.5;
+                        const uvY = 0.5 - this._hitVec.z / LS_PLANE_H;
+                        const eU = (u - 0.5) * 2.02;
+                        const eV = (uvY - 0.48) * 1.96;
+                        const inBounds = u >= 0.03 && u <= 0.97 && uvY >= 0.03 && uvY <= 0.97 && Math.hypot(eU, eV) < 0.92;
+                        if (inBounds) {
+                            this._lsCursorTarget.u = u;
+                            this._lsCursorTarget.v = uvY;
+                            this._lsCursorTarget.active = true;
+                            const sigma = LS_SIGMA_MIN + u * (LS_SIGMA_MAX - LS_SIGMA_MIN);
+                            const tHit = Math.max(0.5, this.trailHeadT + (0.24 - uvY) * LS_T_SPAN);
+                            evalZetaComplex(sigma, tHit, this._lsProbeTmp);
+                            this._lsCursorTarget.sigma = sigma;
+                            this._lsCursorTarget.t = tHit;
+                            this._lsCursorTarget.mag = Math.hypot(this._lsProbeTmp.re, this._lsProbeTmp.im);
+                            this._hoverIntensity += (1.0 - this._hoverIntensity) * Math.min(1.0, dt * 10.0);
+                        } else {
+                            this._lsCursorTarget.active = false;
+                            this._hoverIntensity += (0.0 - this._hoverIntensity) * Math.min(1.0, dt * 8.0);
+                        }
+                    } else {
+                        this._lsCursorTarget.active = false;
+                        this._hoverIntensity += (0.0 - this._hoverIntensity) * Math.min(1.0, dt * 8.0);
+                    }
+                } else if (this.spinGroup) {
+                    this._planeNormal.set(0, 0, 1).transformDirection(this.spinGroup.matrixWorld);
+                    this._planePt.set(0, 0, 0).applyMatrix4(this.spinGroup.matrixWorld);
+                    this._planeZ0.setFromNormalAndCoplanarPoint(this._planeNormal, this._planePt);
+
+                    if (this._raycaster.ray.intersectPlane(this._planeZ0, this._hitVec)) {
+                        this.spinGroup.worldToLocal(this._hitVec);
+                        const worldUnit = Math.max(this._scale * 0.28 * 1.25, 1e-4);
+                        const lx = this._hitVec.x / worldUnit;
+                        const ly = this._hitVec.y / worldUnit;
+                        this._cursorTarget.x = lx;
+                        this._cursorTarget.y = ly;
+                        const inBounds = Math.abs(lx) < 5.5 && Math.abs(ly) < 4.5 && lx > -3.6;
+                        const targetInt = inBounds ? 1.0 : 0.0;
+                        this._hoverIntensity += (targetInt - this._hoverIntensity) * Math.min(1.0, dt * 10.0);
+                    } else {
+                        this._hoverIntensity += (0.0 - this._hoverIntensity) * Math.min(1.0, dt * 8.0);
+                    }
                 }
             } else {
+                this._lsCursorTarget.active = false;
                 this._hoverIntensity += (0.0 - this._hoverIntensity) * Math.min(1.0, dt * 8.0);
+            }
+
+            if (this._lsCursorUv) {
+                const uvLerp = Math.min(1.0, dt * 14.0);
+                this._lsCursorUv.x += (this._lsCursorTarget.u - this._lsCursorUv.x) * uvLerp;
+                this._lsCursorUv.y += (this._lsCursorTarget.v - this._lsCursorUv.y) * uvLerp;
+                this._lsCursorUv.z = isLandscape ? this._hoverIntensity : 0.0;
             }
 
             if (this._cursorLocal) {
@@ -2637,17 +3007,43 @@ void main() {
             }
 
             if (this._coordTagEl) {
-                if (this._hoverIntensity > 0.04 && this._cursorScreen.active && !holdingLens) {
-                    const re = this._cursorLocal.x;
-                    const im = this._cursorLocal.y;
-                    const sign = im >= 0 ? "+" : "−";
-                    this._coordTagEl.textContent = `w = ${re.toFixed(2)} ${sign} ${Math.abs(im).toFixed(2)}i`;
-                    this._coordTagEl.style.transform = `translate3d(${Math.round(this._cursorScreen.x + 14)}px, ${Math.round(this._cursorScreen.y - 18)}px, 0)`;
+                let overUi = false;
+                const activeSim = typeof window !== "undefined" ? window.__ACTIVE_HUB_SIM__ : "";
+                const wrongSim = Boolean(activeSim && activeSim !== "hub:domain-math");
+                if (this._cursorScreen.active && typeof document !== "undefined" && document.elementFromPoint) {
+                    const hitEl = document.elementFromPoint(this._cursorScreen.x, this._cursorScreen.y);
+                    overUi = Boolean(hitEl && hitEl.closest && hitEl.closest("a, button, .home-card, .home-domain-row, .home-list-item, .contact-card, .kw-editorial-col, .home-head, .section-head, .tags, .kw-eq-hud, .nav"));
+                }
+                if (!wrongSim && !overUi && this._hoverIntensity > 0.04 && this._cursorScreen.active && !holdingLens) {
+                    if (isLandscape && this._lsCursorTarget.active) {
+                        const sg = this._lsCursorTarget.sigma;
+                        const th = this._lsCursorTarget.t;
+                        const mg = this._lsCursorTarget.mag;
+                        this._coordTagEl.textContent = `s = ${sg.toFixed(2)} + ${th.toFixed(2)}i · |ζ(s)| = ${mg.toFixed(2)}`;
+                    } else {
+                        const re = this._cursorLocal.x;
+                        const im = this._cursorLocal.y;
+                        const sign = im >= 0 ? "+" : "−";
+                        this._coordTagEl.textContent = `w = ${re.toFixed(2)} ${sign} ${Math.abs(im).toFixed(2)}i`;
+                    }
+                    const tagW = this._coordTagEl.offsetWidth || 210;
+                    const tx = Math.max(12, Math.min((this._vpWidth || 1440) - tagW - 12, Math.round(this._cursorScreen.x + 14)));
+                    const ty = Math.max(58, Math.round(this._cursorScreen.y - 18));
+                    this._coordTagEl.style.transform = `translate3d(${tx}px, ${ty}px, 0)`;
                     this._coordTagEl.style.opacity = String(Math.min(1.0, this._hoverIntensity).toFixed(2));
                 } else {
                     this._coordTagEl.style.opacity = "0";
                 }
             }
+        }
+
+        _isCleanHost() {
+            return (
+                typeof document !== "undefined" &&
+                document.documentElement &&
+                document.documentElement.dataset.page === "hub" &&
+                Boolean(document.querySelector('.home-clean[data-sim="hub:domain-math"]'))
+            );
         }
 
         _updateHover(ptrX, ptrY, dt) {
@@ -2708,14 +3104,13 @@ void main() {
         }
 
         onClick() {
-            if (!this._initialized) return;
-            this._target3D = this._target3D > 0.5 ? 0.0 : 1.0;
-            this._syncSimTag();
+            // Single unified 3D Gravity-Well Topography mode (old helix removed)
         }
 
         resize(w, h, dpr) {
             if (!this._initialized) return;
             const effDpr = typeof dpr === "number" ? dpr : (typeof window !== "undefined" ? Math.min(window.devicePixelRatio || 1, 2) : 1);
+            this._vpWidth = w;
             this._vpHeight = h;
             this._isNarrow = w < 760 || w < h * 0.95;
             this._scale = computeScale(w, h);
@@ -2770,6 +3165,10 @@ void main() {
                 this.dropDotsMat.uniforms.uResolution.value.set(w * effDpr, h * effDpr);
                 this.dropDotsMat.uniforms.uDpr.value = effDpr;
             }
+            if (this.landscapeMat) {
+                this.landscapeMat.uniforms.uScale.value = this._scale;
+                this.landscapeMat.uniforms.uDpr.value = effDpr;
+            }
         }
 
         update(dt, state) {
@@ -2777,7 +3176,14 @@ void main() {
             const st = state || {};
             const stepDt = Math.min(0.05, Math.max(0.0, dt || 0.016));
             const motion = st.reducedMotion ? 0.18 : 1.0;
-            this._elapsedTime += stepDt * motion;
+            const eqObj = (typeof window !== "undefined") && window.__SECTION_EQ_MODE__;
+            const eqMode = (eqObj && eqObj.sim === "hub:domain-math") ? (eqObj.mode || 0) : 0;
+            const eqK = Math.min(1.0, stepDt * 6.0);
+            this._eqDw += ((eqMode === 1 ? 1.0 : 0.0) - this._eqDw) * eqK;
+            this._eqVw += ((eqMode === 2 ? 1.0 : 0.0) - this._eqVw) * eqK;
+            const eqAlpha = Math.max(this._eqVw, this._eqDw);
+
+            this._elapsedTime += stepDt * motion * (1.0 + 0.65 * this._eqVw);
 
             // 1. Opening fade-in
             if (this._unfoldElapsed < UNFOLD_DURATION) {
@@ -2789,10 +3195,29 @@ void main() {
             // 2. Logarithmic zero-density window scaling (~2.35 smooth loops, zero spiderweb, zero wraps)
             const density = Math.log(Math.max(this.trailHeadT, 12.0) / TWO_PI);
             const dynamicWindowSpan = (2.35 * TWO_PI) / density;
-            const dynamicSpeed = 1.15 / (density * 0.45);
+            const dynamicSpeed = (1.15 / (density * 0.45)) * (1.0 + 1.15 * this._eqVw + 0.55 * this._eqDw);
             this.trailHeadT += stepDt * dynamicSpeed * motion;
-            this._rebuildTrailBuffer(this.trailHeadT, dynamicWindowSpan, true);
-            this._updateMotes(stepDt * motion);
+            const frontRowFloat = this._advanceLandscapeRing(this.trailHeadT);
+            this._syncLsZeros(this.trailHeadT);
+
+            // Live critical-line head value & dynamic zero-crossing flash
+            const headEval = evalZetaCriticalHybrid(this.trailHeadT, this._lsZeroTmp);
+            const prevHeadZ = this._prevHeadZ;
+            const curHeadZ = headEval.Z;
+            if (this._hasPrevHeadZ && this.trailHeadT > 10.0 && prevHeadZ * curHeadZ <= 0.0 && (prevHeadZ !== 0.0 || curHeadZ !== 0.0)) {
+                const denom = prevHeadZ - curHeadZ;
+                const frac = Math.abs(denom) > 1e-12 ? (prevHeadZ / denom) : 0.5;
+                const prevT = Number.isFinite(this._lastSampledHeadT) ? this._lastSampledHeadT : this.trailHeadT;
+                this._lastDetectedZero = prevT + Math.max(0.0, Math.min(1.0, frac)) * (this.trailHeadT - prevT);
+                this._originFlashAge = 0.0;
+            } else if (this._lsZeros.length > 0 && this._lastDetectedZero === null) {
+                this._lastDetectedZero = this._lsZeros[this._lsZeros.length - 1];
+            }
+            this._headPos.re = headEval.re;
+            this._headPos.im = headEval.im;
+            this._prevHeadZ = curHeadZ;
+            this._hasPrevHeadZ = true;
+            this._lastSampledHeadT = this.trailHeadT;
 
             // Strictly transient pinpoint origin flash (0.45s) + radial grid ripple wave (0.95s)
             if (this._originFlashAge < 0.95) {
@@ -2807,18 +3232,8 @@ void main() {
                 ? Math.exp(-this._originFlashAge / 0.32) * (1.0 - rippleT)
                 : 0.0;
 
-            // 3. 1-click 2D <-> 3D helix uncoil (1.2s cubic ease-in-out)
-            if (this._liftProgress !== this._target3D) {
-                const dir = this._target3D > this._liftProgress ? 1.0 : -1.0;
-                this._liftProgress = Math.max(0.0, Math.min(1.0, this._liftProgress + dir * (stepDt / LIFT_DURATION)));
-            }
-            const p = this._liftProgress;
-            const d3 = p < 0.5 ? 4.0 * p * p * p : 1.0 - Math.pow(-2.0 * p + 2.0, 3.0) * 0.5;
-            this._depth3D = d3;
-
-            if (d3 > 0.001) {
-                this._orbitAngle += stepDt * 0.20 * motion * d3;
-            }
+            const d3 = 0.0;
+            this._depth3D = 0.0;
 
             // 4. Damped camera parallax (lerp alpha = 0.05 per frame) + balanced framing (centred ? 0 : offsetX)
             const ptrX = typeof st.pointerX === "number" ? st.pointerX : (this._pointerNDC.active ? this._pointerNDC.x : 0.0);
@@ -2848,7 +3263,30 @@ void main() {
             this.rootGroup.rotation.y = (-0.42 + this._parallaxX * 0.065) * d3;
             this.rootGroup.rotation.z = 0.0;
             this.spinGroup.rotation.z = 0.0;
+            if (this.landscapeGroup) {
+                this.landscapeGroup.rotation.set(
+                    0.58 + this._parallaxY * 0.12,
+                    -0.34 + this._parallaxX * 0.14,
+                    -0.10
+                );
+                this.landscapeGroup.scale.setScalar(isNarrow ? 0.68 : 1.02);
+            }
             this.rootGroup.updateMatrixWorld(true);
+            if (d3 < 0.5) {
+                this._updateProjected3D(this.trailHeadT);
+            }
+
+            if (this._camera && this.THREE) {
+                if (!this._screenCenterVec) this._screenCenterVec = new this.THREE.Vector3();
+                this._screenCenterVec.copy(this.rootGroup.position).project(this._camera);
+                const sx = (this._screenCenterVec.x * 0.5 + 0.5) * this._vpWidth;
+                const sy = (-this._screenCenterVec.y * 0.5 + 0.5) * this._vpHeight;
+                const dist = Math.max(1.0, this._camera.position.z - this.rootGroup.position.z);
+                const pxPerUnit = this._vpHeight / (2.0 * dist * Math.tan(22.5 * Math.PI / 180.0));
+                this._screenCenter.x = sx;
+                this._screenCenter.y = sy;
+                this._screenCenter.radiusPx = Math.max(120, this._scale * ingScale * 0.65 * pxPerUnit);
+            }
 
             // Nearest-line hover highlight + z=0 plane cursor spotlight
             this._updateCursorPlane(ptrX, ptrY, stepDt);
@@ -2863,21 +3301,58 @@ void main() {
                 this._shipPosUniform.set(0.0, 0.0, 0.0);
             }
 
-            // 6. Update pinpoint glints (transient origin flash at z=0 + live head uncoiled along +z)
+            // 6. Update pinpoint glints (3D landscape zero-funnel beacons & tracer head when d3 < 0.5; helix origin/head when d3 >= 0.5)
             const worldUnit = this._scale * 0.28 * 1.25;
             const gArr = this.glintPosArr;
+            if (d3 < 0.5 && this.landscapeGroup && this._projScratchVec) {
+                const headLz = (0.5 - 0.24) * LS_PLANE_H;
+                this._projScratchVec.set(0.0, 0.08, headLz).applyMatrix4(this.landscapeGroup.matrix);
+                const hx = this._projScratchVec.x, hy = this._projScratchVec.y, hz = this._projScratchVec.z;
+                // Slot 0: zero-crossing flash at live tracer head
+                gArr[0] = hx; gArr[1] = hy; gArr[2] = hz; gArr[3] = originFlash * 1.65 * (1.0 - d3);
+                // Slot 1: live white-gold tracer head on Re(s) = 1/2
+                this._headPosUniform.set(hx, hy, hz);
+                gArr[4] = hx; gArr[5] = hy; gArr[6] = hz; gArr[7] = 1.55 * (1.0 - d3);
 
-            // Slot 0: Strictly transient origin flash pinned to (0, 0, 0)
-            gArr[0] = 0.0; gArr[1] = 0.0; gArr[2] = 0.044; gArr[3] = originFlash * 1.45;
-            // Slot 1: Live incandescent white-gold tracer head core uncoiled along +z
-            const headX = this._headPos.re * worldUnit;
-            const headY = this._headPos.im * worldUnit;
-            const headZ = T_AXIS_LEN * worldUnit * d3 * morph + 0.048;
-            this._headPosUniform.set(headX, headY, headZ);
-            gArr[4] = headX;
-            gArr[5] = headY;
-            gArr[6] = headZ;
-            gArr[7] = 1.65;
+                // Slots 2..17: cyan-white anamorphic star glints inside active 3D zero funnels
+                let slot = 0;
+                for (let i = 0; i < this._lsZeros.length && slot < MAX_HELIX_NODES; i++) {
+                    const gamma = this._lsZeros[i];
+                    const uvY = 0.24 + (this.trailHeadT - gamma) / LS_T_SPAN;
+                    if (uvY < 0.08 || uvY > 0.90) continue;
+                    const eV = (uvY - 0.48) * 1.96;
+                    const s = Math.max(0.0, Math.min(1.0, (Math.abs(eV) - 0.32) / (0.98 - 0.32)));
+                    const radMask = Math.pow(1.0 - (s * s * (3.0 - 2.0 * s)), 1.55);
+                    if (radMask < 0.06) continue;
+                    this._projScratchVec.set(0.0, -0.68 * radMask, (0.5 - uvY) * LS_PLANE_H).applyMatrix4(this.landscapeGroup.matrix);
+                    const b = (2 + slot) * 4;
+                    gArr[b] = this._projScratchVec.x;
+                    gArr[b + 1] = this._projScratchVec.y;
+                    gArr[b + 2] = this._projScratchVec.z;
+                    gArr[b + 3] = Math.min(1.45, radMask * (1.15 + 0.45 * this._eqDw)) * (1.0 - d3);
+                    slot++;
+                }
+                for (; slot < MAX_HELIX_NODES; slot++) {
+                    const b = (2 + slot) * 4;
+                    gArr[b] = 0.0; gArr[b + 1] = 0.0; gArr[b + 2] = 0.0; gArr[b + 3] = 0.0;
+                }
+            } else {
+                // Slot 0: Strictly transient origin flash pinned to (0, 0, 0)
+                gArr[0] = 0.0; gArr[1] = 0.0; gArr[2] = 0.044; gArr[3] = originFlash * 1.45;
+                // Slot 1: Live incandescent white-gold tracer head core uncoiled along +z
+                const headX = this._headPos.re * worldUnit;
+                const headY = this._headPos.im * worldUnit;
+                const headZ = T_AXIS_LEN * worldUnit * d3 * morph + 0.048;
+                this._headPosUniform.set(headX, headY, headZ);
+                gArr[4] = headX;
+                gArr[5] = headY;
+                gArr[6] = headZ;
+                gArr[7] = 1.65;
+                for (let i = 0; i < MAX_HELIX_NODES; i++) {
+                    const b = (2 + i) * 4;
+                    gArr[b] = 0.0; gArr[b + 1] = 0.0; gArr[b + 2] = 0.0; gArr[b + 3] = 0.0;
+                }
+            }
 
             // 6b. Update 3D Uncoil Orthogonal Projection Waves + Live Dashed Drop-Lines (zero overhead in 2D)
             const show3D = d3 > 0.005;
@@ -2921,74 +3396,66 @@ void main() {
                 dd.pos[3] = X_WALL; dd.pos[4] = hi;      dd.pos[5] = hz;
                 dd.posAttr.needsUpdate = true;
             }
-            // Slots 2..17: Unused in 3D |ζ(s)| spire mode
-            for (let i = 0; i < MAX_HELIX_NODES; i++) {
-                const b = (2 + i) * 4;
-                gArr[b] = 0.0; gArr[b + 1] = 0.0; gArr[b + 2] = 0.0; gArr[b + 3] = 0.0;
-            }
             this.glintPosAttr.needsUpdate = true;
 
             this._syncSimTag();
 
-            // 7. Push uniforms synchronously
+            // 7. Push uniforms synchronously (1-click cross-dissolve between 3D Relief Landscape & 3D Helix)
+            const cleanHost = this._isCleanHost();
+            const showHelix = d3 > 0.004;
             const opacity = typeof st.ingressOpacity === "number" ? st.ingressOpacity : 1.0;
+            const helixOpacity = opacity * d3;
+            const landscapeOpacity = opacity * (1.0 - d3);
+            const calloutOp = cleanHost ? helixOpacity * eqAlpha : helixOpacity;
+
+            if (this.landscapeMesh) {
+                this.landscapeMesh.visible = landscapeOpacity * morph > 0.004;
+            }
+            if (this.landscapeMat) {
+                const uLs = this.landscapeMat.uniforms;
+                uLs.uFrontRow.value = frontRowFloat;
+                uLs.uTime.value = this._elapsedTime;
+                uLs.uMorph.value = morph;
+                uLs.uDepth3D.value = d3;
+                uLs.uOpacity.value = opacity;
+                uLs.uZeroFlash.value = zeroFlash;
+                uLs.uRippleRadius.value = rippleRadius;
+                uLs.uEqVw.value = this._eqVw;
+                uLs.uEqDw.value = this._eqDw;
+            }
+            if (this.lsMotesMesh) {
+                this.lsMotesMesh.visible = landscapeOpacity * morph > 0.004;
+            }
+            if (this.lsMotesMat) {
+                const uLm = this.lsMotesMat.uniforms;
+                uLm.uFrontRow.value = frontRowFloat;
+                uLm.uTime.value = this._elapsedTime;
+                uLm.uMorph.value = morph;
+                uLm.uDepth3D.value = d3;
+                uLm.uOpacity.value = opacity;
+                uLm.uEqVw.value = this._eqVw;
+                uLm.uEqDw.value = this._eqDw;
+            }
+
+            if (this.continuumMesh) this.continuumMesh.visible = true;
+            if (this.latticeMesh) this.latticeMesh.visible = showHelix;
+            if (this.motesMesh) this.motesMesh.visible = showHelix;
+            if (this.coordGridMesh) this.coordGridMesh.visible = showHelix;
+            if (this.accretionMesh) this.accretionMesh.visible = showHelix;
+            if (this.trailMesh) this.trailMesh.visible = showHelix;
+            if (this.trailAuraMesh) this.trailAuraMesh.visible = showHelix;
+            if (this.glintMesh) this.glintMesh.visible = true;
+
+            if (this.coordLabelsMesh) this.coordLabelsMesh.visible = showHelix && !cleanHost;
+            if (this.calloutLinesMesh) this.calloutLinesMesh.visible = showHelix && (!cleanHost || eqAlpha > 0.01);
+            if (this.calloutLabelsMesh) this.calloutLabelsMesh.visible = showHelix && (!cleanHost || eqAlpha > 0.01);
 
             if (this.continuumMat) {
                 const uCont = this.continuumMat.uniforms;
                 uCont.uTime.value = this._elapsedTime;
                 uCont.uMorph.value = morph;
-                uCont.uDepth3D.value = d3;
-                uCont.uOpacity.value = opacity;
-            }
-            if (this.coordGridMat) {
-                const uCg = this.coordGridMat.uniforms;
-                uCg.uMorph.value = morph;
-                uCg.uDepth3D.value = d3;
-                uCg.uOpacity.value = opacity;
-                uCg.uHoverIntensity.value = this._hoverIntensity;
-            }
-            if (this.coordLabelsMat) {
-                const uCl = this.coordLabelsMat.uniforms;
-                uCl.uMorph.value = morph;
-                uCl.uDepth3D.value = d3;
-                uCl.uOpacity.value = opacity;
-            }
-            if (this.calloutLinesMat) {
-                const uCalL = this.calloutLinesMat.uniforms;
-                uCalL.uMorph.value = morph;
-                uCalL.uDepth3D.value = d3;
-                uCalL.uOpacity.value = opacity;
-            }
-            if (this.calloutLabelsMat) {
-                const uCalT = this.calloutLabelsMat.uniforms;
-                uCalT.uMorph.value = morph;
-                uCalT.uDepth3D.value = d3;
-                uCalT.uOpacity.value = opacity;
-            }
-
-            const uLat = this.latticeMat.uniforms;
-            uLat.uMorph.value = morph;
-            uLat.uDepth3D.value = d3;
-            uLat.uTime.value = this._elapsedTime;
-            uLat.uHoverLineId.value = this._hoveredLineId;
-            uLat.uHoverStrength.value = this._hoverStrength;
-            uLat.uZeroFlash.value = zeroFlash;
-            uLat.uRippleRadius.value = rippleRadius;
-            uLat.uOpacity.value = opacity;
-
-            if (this.motesMat) {
-                const uMt = this.motesMat.uniforms;
-                uMt.uTime.value = this._elapsedTime;
-                uMt.uMorph.value = morph;
-                uMt.uDepth3D.value = d3;
-                uMt.uHoverIntensity.value = this._hoverIntensity;
-                uMt.uOpacity.value = opacity;
-            }
-            if (this.accretionMat) {
-                const uAc = this.accretionMat.uniforms;
-                uAc.uTime.value = this._elapsedTime;
-                uAc.uMorph.value = morph;
-                uAc.uOpacity.value = opacity;
+                uCont.uDepth3D.value = 0.0;
+                uCont.uOpacity.value = opacity * 0.36;
             }
             if (this.dimStarsMat) {
                 const uDs = this.dimStarsMat.uniforms;
@@ -2997,39 +3464,10 @@ void main() {
                 uDs.uOpacity.value = opacity;
                 uDs.uParallax.value.set(-this._parallaxX, this._parallaxY);
             }
-
-            const uTr = this.trailMat.uniforms;
-            uTr.uTrailHeadT.value = this.trailHeadT;
-            uTr.uWindowSpan.value = dynamicWindowSpan;
-            uTr.uMorph.value = morph;
-            uTr.uOriginFlash.value = originFlash;
-            uTr.uDepth3D.value = d3;
-            uTr.uOpacity.value = opacity;
-            if (this.trailAuraMat) {
-                const uTa = this.trailAuraMat.uniforms;
-                uTa.uTrailHeadT.value = this.trailHeadT;
-                uTa.uWindowSpan.value = dynamicWindowSpan;
-                uTa.uMorph.value = morph;
-                uTa.uOriginFlash.value = originFlash;
-                uTa.uDepth3D.value = d3;
-                uTa.uOpacity.value = opacity;
-            }
-
-            const uGl = this.glintMat.uniforms;
-            uGl.uMorph.value = morph;
-            uGl.uOpacity.value = opacity;
-
-            if (this.axes3DMat) {
-                const uAx = this.axes3DMat.uniforms;
-                uAx.uDepth3D.value = d3;
-                uAx.uMorph.value = morph;
-                uAx.uOpacity.value = opacity;
-            }
-            if (this.dropDotsMat) {
-                const uDd = this.dropDotsMat.uniforms;
-                uDd.uDepth3D.value = d3;
-                uDd.uMorph.value = morph;
-                uDd.uOpacity.value = opacity;
+            if (this.glintMat) {
+                const uGl = this.glintMat.uniforms;
+                uGl.uMorph.value = morph;
+                uGl.uOpacity.value = opacity;
             }
         }
 
@@ -3073,6 +3511,15 @@ void main() {
             if (this.dropLinesGeo) { this.dropLinesGeo.dispose(); this.dropLinesGeo = null; }
             if (this.dropDotsGeo) { this.dropDotsGeo.dispose(); this.dropDotsGeo = null; }
             if (this.dropDotsMat) { this.dropDotsMat.dispose(); this.dropDotsMat = null; }
+            if (this.landscapeGeo) { this.landscapeGeo.dispose(); this.landscapeGeo = null; }
+            if (this.landscapeMat) { this.landscapeMat.dispose(); this.landscapeMat = null; }
+            if (this.landscapeTex) { this.landscapeTex.dispose(); this.landscapeTex = null; }
+            if (this.lsMotesGeo) { this.lsMotesGeo.dispose(); this.lsMotesGeo = null; }
+            if (this.lsMotesMat) { this.lsMotesMat.dispose(); this.lsMotesMat = null; }
+            this._lsData = null;
+            this.lsMotesMesh = null;
+            this.landscapeMesh = null;
+            this.landscapeGroup = null;
             this.continuumMesh = null;
             this.latticeMesh = null;
             this.motesMesh = null;

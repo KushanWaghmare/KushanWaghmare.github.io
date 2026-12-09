@@ -593,7 +593,10 @@
 
         var w = Math.max(1, window.innerWidth);
         var h = Math.max(1, window.innerHeight);
-        var dpr = Math.min(window.devicePixelRatio || 1, w <= 768 ? 1.5 : 2);
+        var stageMaxDpr = (this._activeStage && typeof this._activeStage.maxDpr === "number")
+            ? this._activeStage.maxDpr
+            : 2;
+        var dpr = Math.min(window.devicePixelRatio || 1, w <= 768 ? Math.min(1.5, stageMaxDpr) : stageMaxDpr);
         this.renderer.setPixelRatio(dpr);
         this.renderer.setSize(w, h, false);
         this.renderer.autoClear = false;
@@ -830,7 +833,10 @@
         if (this._disposed || !this.renderer || !this.camera || typeof window === "undefined") return;
         var w = Math.max(1, window.innerWidth);
         var h = Math.max(1, window.innerHeight);
-        var dpr = Math.min(window.devicePixelRatio || 1, w <= 768 ? 1.5 : 2);
+        var stageMaxDpr = (this._activeStage && typeof this._activeStage.maxDpr === "number")
+            ? this._activeStage.maxDpr
+            : 2;
+        var dpr = Math.min(window.devicePixelRatio || 1, w <= 768 ? Math.min(1.5, stageMaxDpr) : stageMaxDpr);
         this.camera.aspect = w / h;
         this.camera.updateProjectionMatrix();
         if (this._starCam) {
@@ -892,6 +898,16 @@
     StageManager.prototype._renderFrame = function (dt) {
         var stage = this._activeStage;
         if (!stage || !this.renderer || !this.camera) return;
+
+        if (this._ingressOpacity <= 0.002) {
+            if (this.canvas && this.canvas.style.display !== "none") {
+                this.canvas.style.display = "none";
+            }
+            return;
+        }
+        if (this.canvas && this.canvas.style.display !== "block") {
+            this.canvas.style.display = "block";
+        }
 
         var reduced = Boolean(this._reducedMQ && this._reducedMQ.matches);
         if (reduced) {

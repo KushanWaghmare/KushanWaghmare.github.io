@@ -36,9 +36,13 @@
     if (sectionId === 6 || sectionId === '6') return 'contact';
     if (!sectionId) return 'math';
     var s = String(sectionId).toLowerCase().trim();
+    if (s.indexOf('hub:') === 0) s = s.slice(4);
     if (s.indexOf('domain-') === 0) s = s.slice(7);
     if (s.indexOf('about-') === 0) s = s.slice(6);
     if (s === 'laniakea' || s === 'intro') return 'laniakea';
+    if (s === 'projects') return 'physics';
+    if (s === 'domains') return 'math';
+    if (s === 'papers-courses') return 'datascience';
     if (s === 'data-science' || s === 'ds') return 'datascience';
     if (s === 'quant-finance' || s === 'finance') return 'quant';
     if (s === 'computer-science') return 'cs';
@@ -440,37 +444,53 @@
     var hasExplicitLookAt = false;
 
     if (sec === 'laniakea') {
-      // 0 Laniakea: parked at alignment altitude y = -0.15 facing -Z
-      px = 0.0;
-      py = -0.15;
-      pz = -8.0;
-      vx = 0.0;
-      vy = 0.0;
-      vz = 0.0;
-      roll = 0.0;
-      this._dockLookAt.set(0.0, -0.15, -22.0);
-      hasExplicitLookAt = true;
+      // 0 Laniakea: cruising in the upper-right outer basin corridor, clear of hero text & buttons
+      var wl = 0.20;
+      px = 6.2 + 3.0 * Math.cos(wl * t);
+      py = 3.1 + 1.15 * Math.sin(2.0 * wl * t + 0.4);
+      pz = -21.5 + 3.4 * Math.sin(wl * t);
+      vx = -3.0 * wl * Math.sin(wl * t);
+      vy = 1.15 * 2.0 * wl * Math.cos(2.0 * wl * t + 0.4);
+      vz = 3.4 * wl * Math.cos(wl * t);
+      roll = -0.24 * Math.cos(wl * t);
     } else if (sec === 'math') {
-      // 1 Math: Lissajous equatorial orbit around the central structure
+      // 1 Math: conformal field-aligned glide in the open lower-right corridor
       var wm = 0.24;
-      px = 8.2 * Math.sin(wm * t);
-      py = 3.6 * Math.sin(2.0 * wm * t + 0.5);
-      pz = -22.0 + 4.5 * Math.cos(wm * t);
-      vx = 8.2 * wm * Math.cos(wm * t);
-      vy = 3.6 * 2.0 * wm * Math.cos(2.0 * wm * t + 0.5);
-      vz = -4.5 * wm * Math.sin(wm * t);
-      roll = -0.22 * Math.sin(wm * t);
+      px = 3.6 + 3.2 * Math.sin(wm * t);
+      py = -7.2 + 0.9 * Math.sin(2.0 * wm * t + 0.5);
+      pz = -22.0 + 2.0 * Math.cos(wm * t);
+      vx = 3.2 * wm * Math.cos(wm * t);
+      vy = 0.9 * 2.0 * wm * Math.cos(2.0 * wm * t + 0.5);
+      vz = -2.0 * wm * Math.sin(wm * t);
+      var dx = px - 3.6;
+      var dy = py;
+      var tx = dx * dx - dy * dy;
+      var ty = 2.0 * dx * dy;
+      if (tx * vx + ty * vy < 0) {
+        tx = -tx;
+        ty = -ty;
+      }
+      var tz = vz * 0.35;
+      var tLen = Math.hypot(tx, ty, tz) || 1.0;
+      this._dockLookAt.set(
+        px + (tx / tLen) * 6.0,
+        py + (ty / tLen) * 6.0,
+        pz + (tz / tLen) * 6.0
+      );
+      hasExplicitLookAt = true;
+      var fieldAngle = Math.atan2(ty, tx);
+      roll = -0.10 * Math.sin(wm * t) + 0.16 * Math.sin(fieldAngle);
     } else if (sec === 'physics') {
-      // 2 Physics: 15-deg inclined Keplerian elliptical orbit
+      // 2 Physics: 15-deg inclined Keplerian elliptical orbit around the right-shifted black hole
       var wp = 0.28;
       var theta = wp * t + 0.22 * Math.sin(wp * t);
       var dTheta = wp * (1.0 + 0.22 * Math.cos(wp * t));
-      var a = 9.2;
-      var b = 5.2;
+      var a = 5.6;
+      var b = 4.8;
       var inc = 0.2617993877991494; // 15 deg
       var sinInc = Math.sin(inc);
       var cosInc = Math.cos(inc);
-      px = a * Math.cos(theta);
+      px = 4.2 + a * Math.cos(theta);
       py = b * Math.sin(theta) * sinInc + 0.6 * Math.cos(2.0 * theta);
       pz = -22.0 + b * Math.sin(theta) * cosInc;
       vx = (-a * Math.sin(theta)) * dTheta;

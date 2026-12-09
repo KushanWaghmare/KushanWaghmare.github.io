@@ -422,6 +422,27 @@
                 putB(hi, hj, 12);
             }
 
+            if (typeof window !== "undefined") {
+                const R2D = 180 / Math.PI;
+                const normDeg = (rad) => ((rad * R2D) % 360 + 360) % 360;
+                window.__CONTACT_READOUT__ = {
+                    earthX: this._cx || ((ci + 0.5) * cell),
+                    earthY: this._cy || (H - (cj + 0.5) * cell),
+                    earthR: Rpx,
+                    moonX: (mci + 0.5) * cell,
+                    moonY: H - (mcj + 0.5) * cell,
+                    moonR: MR * cell,
+                    beaconX: (hi + 0.5) * cell,
+                    beaconY: H - (hj + 0.5) * cell,
+                    beaconVisible: heroVis,
+                    spinDeg: normDeg(spin),
+                    moonAngleDeg: normDeg(theta),
+                    orbitA: (this._mob ? Math.max(1.35, Math.min(2.0, W * 0.5 / Rpx - 0.3)) : 2.02),
+                    orbitRho: (this._mob ? 62 : 42.6) * EM.D2R,
+                    orbitInc: 14 * EM.D2R
+                };
+            }
+
             /* ---- Cursor lens (inverse-mapped on the pixel grid) ---- */
             let Gout = G;
             const lens = (ctx && ctx.cursorLens) ? ctx.cursorLens(this.origin.x + this.shift.x, this.origin.y + this.shift.y, this.origin.z) : null;

@@ -1758,8 +1758,8 @@
         const dim = dims[dimIdx];
         if (!dim || !dim.locales || !dim.locales[locIdx]) return;
         const loc = dim.locales[locIdx];
-        const sec = sections[dimIdx];
-        if (!sec || !loc.content) return;
+        const sec = isHubPage() ? sections[currentIndex] : sections[dimIdx];
+        if (!sec || sec.classList.contains("home-clean") || !loc.content) return;
         const tag = sec.querySelector(".sim-tag");
         if (tag && loc.content.tag) {
             tag.textContent = loc.content.tag;
@@ -1773,6 +1773,35 @@
         document.documentElement.dataset.page === "hub"
     );
 
+    const resolveSectionDimIndex = (secIdx) => {
+        const dims = getDimensions();
+        const maxDim = Math.max(0, dims.length - 1);
+        const sec = sections && sections[secIdx];
+        if (!sec) return clamp(secIdx | 0, 0, maxDim);
+        const sim = (sec.dataset && sec.dataset.sim) || "";
+        const dom = (sec.dataset && sec.dataset.domain) || "";
+        let slug = dom;
+        if (sim === "hub:intro") slug = "intro";
+        else if (sim.indexOf("hub:domain-") === 0) slug = sim.slice("hub:domain-".length);
+        else if (sim === "hub:contact") slug = "contact";
+        if (slug) {
+            const found = dims.findIndex((d) => d.slug === slug || d.id === `domain-${slug}` || d.id === slug);
+            if (found !== -1) return found;
+        }
+        return clamp(secIdx | 0, 0, maxDim);
+    };
+
+    const resolveHubFormation = (dimIdx) => {
+        if (!isHubPage()) return formations[currentIndex] || formations[0];
+        if (dimIdx === currentDimIndex && formations[currentIndex]) return formations[currentIndex];
+        if (sections) {
+            for (let i = 0; i < sections.length; i++) {
+                if (resolveSectionDimIndex(i) === dimIdx && formations[i]) return formations[i];
+            }
+        }
+        return formations[currentIndex] || formations[0];
+    };
+
     /* World-space rest anchor of a simulation (hero position excluding its idle sway).
        Offset from the dimension anchor by sim.localAnchor (spaced ~25-40 units apart). */
     const anchorWorld = (dimIdx, simIdx, insOrMode, out) => {
@@ -1781,7 +1810,7 @@
             const o = f ? f.origin : { x: 0, y: 0, z: 0 };
             return out.set(o.x, o.y, o.z);
         }
-        const f = formations[dimIdx] || formations[currentIndex];
+        const f = resolveHubFormation(dimIdx);
         const dim = getDimensions()[dimIdx];
         const sims = (dim && (dim.sims || dim.locales)) || [];
         const sim = sims[simIdx] || sims[0];
@@ -1804,7 +1833,7 @@
     /* Idle camera pose as a pure function of (dimension, simulation, mode/insideness, time).
        Hops end on exactly this pose, so there is no discontinuity at arrival. */
     const idlePose = (dimIdx, simIdx, modeOrIns, outPos, outTgt) => {
-        const f = isHubPage() ? (formations[dimIdx] || formations[currentIndex]) : (formations[currentIndex] || formations[0]);
+        const f = isHubPage() ? resolveHubFormation(dimIdx) : (formations[currentIndex] || formations[0]);
         if (!f) return;
         const dim = getDimensions()[dimIdx];
         const sims = (dim && (dim.sims || dim.locales)) || [];
@@ -1884,7 +1913,7 @@
     const startIntraHop = (targetSimIdx) => {
         const dims = getDimensions();
         const dim = dims[currentDimIndex];
-        const active = formations[currentDimIndex];
+        const active = resolveHubFormation(currentDimIndex);
         const sims = (dim && (dim.sims || dim.locales)) || [];
         if (!dim || sims.length === 0 || !active) return;
         const target = clamp(targetSimIdx | 0, 0, sims.length - 1);
@@ -2189,14 +2218,19 @@
         const dims = getDimensions();
         const dim = dims[dimIdx];
         if (!dim) return;
-        const sims = dim.sims || dim.locales || [];
-        const sim = (simIdx !== null && simIdx !== undefined && sims[simIdx]) ? sims[simIdx] : null;
-        let hash = `#${dim.slug}`;
-        if (sim) {
-            hash += `/${sim.id}`;
-            if (appMode === "INSIDE") hash += `/inside`;
-        } else if (appMode === "INSIDE") {
-            hash += `/inside`;
+        let hash;
+        if (isHubPage() && sections[currentIndex] && sections[currentIndex].id) {
+            hash = `#${sections[currentIndex].id}`;
+        } else {
+            const sims = dim.sims || dim.locales || [];
+            const sim = (simIdx !== null && simIdx !== undefined && sims[simIdx]) ? sims[simIdx] : null;
+            hash = `#${dim.slug}`;
+            if (sim) {
+                hash += `/${sim.id}`;
+                if (appMode === "INSIDE") hash += `/inside`;
+            } else if (appMode === "INSIDE") {
+                hash += `/inside`;
+            }
         }
         if (window.location.hash !== hash) {
             if (replace) {
@@ -2219,7 +2253,7 @@
         appMode = "VIEW";
         navState = "IDLE";
         currentIndex = clampedTarget;
-        currentDimIndex = clampedTarget;
+        currentDimIndex = isHubPage() ? resolveSectionDimIndex(clampedTarget) : clamp(clampedTarget, 0, Math.max(0, getDimensions().length - 1));
         currentLocaleIndex = 0;
         currentSimIndex = 0;
         const active = formations[currentIndex];
@@ -2629,8 +2663,8 @@
 
         const isProjectPage = (typeof document !== "undefined" && (
             (document.documentElement && (document.documentElement.dataset.page === "project" || document.documentElement.dataset.page === "domain")) ||
-            (location.pathname && (location.pathname.includes("project.html") || location.pathname.includes("math.html") || location.pathname.includes("physics.html") || location.pathname.includes("datascience.html") || location.pathname.includes("quant.html") || location.pathname.includes("cs.html"))) ||
-            (location.search && location.search.includes("?p="))
+            (location.pathname && /(?:^|\/)(?:project|math|physics|datascience|quant|cs)(?:\.html)?\/?$/i.test(location.pathname)) ||
+            (location.search && (location.search.includes("?p=") || location.search.includes("?id=") || location.search.includes("&id=")))
         ));
 
         if (typeof sessionStorage !== "undefined" && sessionStorage.getItem("startInside") === "1") {
@@ -2666,7 +2700,7 @@
         if (matchedDim !== -1) {
             currentDimIndex = matchedDim;
         } else {
-            currentDimIndex = startIdx;
+            currentDimIndex = isHubPage() ? resolveSectionDimIndex(startIdx) : startIdx;
         }
 
         const activeSec = sections[startIdx];
@@ -3097,7 +3131,7 @@
         camera.near = (appMode === "INSIDE") ? 0.05 : 0.1;
         camera.far = (appMode === "INSIDE") ? 450.0 : 600.0;
 
-        const active = formations[currentDimIndex];
+        const active = resolveHubFormation(currentDimIndex);
         if (active) {
             if (typeof active.setIntensity === "function") active.setIntensity(1.0);
             if (typeof active.setReveal === "function") active.setReveal(1.0);
@@ -3117,7 +3151,7 @@
         const hu = smoothstep(0.0, 1.0, u);
         const reduced = isReducedMotion();
         const dimIdx = currentDimIndex;
-        const active = formations[dimIdx];
+        const active = resolveHubFormation(dimIdx);
         const dim = getDimensions()[dimIdx];
         const sims = (dim && (dim.sims || dim.locales)) || [];
         const destSim = sims[h.toSimIndex] || sims[0];
@@ -4165,7 +4199,7 @@
             if (u >= 1.0) {
                 currentIndex = trans.toIndex;
                 if (isHubPage()) {
-                    currentDimIndex = currentIndex;
+                    currentDimIndex = resolveSectionDimIndex(currentIndex);
                 } else {
                     const sec = sections[currentIndex];
                     const domSlug = (sec && sec.dataset && sec.dataset.domain) || "";
@@ -4202,8 +4236,9 @@
                 const curDim = dims[currentDimIndex];
                 if (curDim && curDim.locales && curDim.locales[currentLocaleIndex]) {
                     const destLoc = curDim.locales[currentLocaleIndex];
-                    if (destLoc.simPreset && formations[currentDimIndex] && typeof formations[currentDimIndex].applyPreset === "function") {
-                        formations[currentDimIndex].applyPreset(destLoc.simPreset);
+                    const activeForm = resolveHubFormation(currentDimIndex);
+                    if (destLoc.simPreset && activeForm && typeof activeForm.applyPreset === "function") {
+                        activeForm.applyPreset(destLoc.simPreset);
                     }
                 }
 

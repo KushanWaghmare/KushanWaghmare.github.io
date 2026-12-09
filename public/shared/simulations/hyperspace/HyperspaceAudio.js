@@ -170,7 +170,7 @@
         }
 
         /**
-         * Phase 1 (0.0s–1.8s): Departure alignment 40Hz sine hum panning softly
+         * Phase 1 (0.0s–0.95s): Departure alignment 40Hz sine hum panning softly
          * with lateral movement.
          */
         _startAlignment(t, pan) {
@@ -212,7 +212,7 @@
         _updateAlignment(t, pan) {
             if (!this._align || !this._ctx || this._align.fadingOut) return;
             const now = this._ctx.currentTime;
-            const p = Math.max(0, Math.min(1, t / 1.8));
+            const p = Math.max(0, Math.min(1, t / 0.95));
             const level = 0.12 * (0.65 + 0.35 * Math.sin(p * Math.PI));
             this._align.gain.gain.setTargetAtTime(level, now, 0.04);
 
@@ -258,8 +258,8 @@
         }
 
         /**
-         * Phase 2–3 (1.8s–3.5s): Engine spool bandpass-filtered sawtooth sweep
-         * 120Hz->450Hz (Q=3.5) during 1.8s–2.5s (continuing through 3.5s)
+         * Phase 2–3 (0.95s–1.85s): Engine spool bandpass-filtered sawtooth sweep
+         * 120Hz->450Hz (Q=3.5) during 0.95s–1.35s (continuing through 1.85s)
          * + rising pink-noise air hiss.
          */
         _startSpool(t) {
@@ -326,12 +326,12 @@
 
             let freq;
             let progress;
-            if (t <= 2.5) {
-                const p1 = Math.max(0, Math.min(1, (t - 1.8) / 0.7));
+            if (t <= 1.35) {
+                const p1 = Math.max(0, Math.min(1, (t - 0.95) / 0.40));
                 freq = 120 * Math.pow(450 / 120, p1);
                 progress = p1 * 0.5;
             } else {
-                const p2 = Math.max(0, Math.min(1, (t - 2.5) / 1.0));
+                const p2 = Math.max(0, Math.min(1, (t - 1.35) / 0.50));
                 freq = 450 * Math.pow(1100 / 450, p2);
                 progress = 0.5 + p2 * 0.5;
             }
@@ -386,7 +386,7 @@
         }
 
         /**
-         * Phase 4 (3.5s–6.5s): Ignition & tunnel roar: 40Hz sine drop impact
+         * Phase 4 (1.85s–3.55s): Ignition & tunnel roar: 40Hz sine drop impact
          * transitioning into low-pass filtered wind roar (80Hz–250Hz).
          */
         _startTunnelSlamAndRoar(t) {
@@ -404,8 +404,8 @@
 
             const now = ctx.currentTime;
 
-            // 1. 40Hz sub-bass impact one-shot (only if entering near 3.5s)
-            if (t < 4.5) {
+            // 1. 40Hz sub-bass impact one-shot (only if entering near 1.85s)
+            if (t < 2.45) {
                 const subOsc = ctx.createOscillator();
                 subOsc.type = "sine";
                 subOsc.frequency.setValueAtTime(62, now);
@@ -454,14 +454,14 @@
             if (!this._roar || !this._ctx) return;
             const now = this._ctx.currentTime;
             // Subtle hollow undulation strictly bounded within 80Hz–250Hz
-            const mod = Math.sin((t - 3.5) * 1.9) * 55 + Math.sin((t - 3.5) * 0.75) * 25;
+            const mod = Math.sin((t - 1.85) * 2.6) * 55 + Math.sin((t - 1.85) * 1.15) * 25;
             const cutoff = Math.max(80, Math.min(250, 165 + mod));
             this._roar.lp.frequency.setTargetAtTime(cutoff, now, 0.06);
         }
 
         /**
-         * Phase 5 (6.5s–7.8s): Vacuum choke: exponential volume decay into
-         * 100ms near-silence dip right before t=8.0s (7.9s–8.0s).
+         * Phase 5 (3.55s–4.07s): Vacuum choke: exponential volume decay into
+         * 80ms near-silence dip right before t=4.15s (4.07s–4.15s).
          */
         _startDropout() {
             const ctx = this._ctx;
@@ -503,10 +503,10 @@
         _updateDropout(t) {
             if (!this._roar || !this._ctx) return;
             const now = this._ctx.currentTime;
-            const p = Math.max(0, Math.min(1, (t - 6.5) / 1.3)); // 6.5s -> 7.8s
+            const p = Math.max(0, Math.min(1, (t - 3.55) / 0.52)); // 3.55s -> 4.07s
             // Rapid exponential filter choke from 200Hz down to 35Hz
             const cutoff = 200 * Math.pow(35 / 200, Math.pow(p, 0.75));
-            // Exponential volume decay toward near-silence by 7.8s
+            // Exponential volume decay toward near-silence by 4.07s
             const level = Math.max(0.0001, 0.24 * Math.pow(0.0004, p));
 
             this._roar.lp.frequency.setTargetAtTime(cutoff, now, 0.025);
@@ -643,8 +643,8 @@
             this._syncMuteState();
             if (!this._ctx || !this._masterGain) return;
 
-            // Phase 1: 0.0s–1.8s Departure alignment 40Hz sine hum with lateral pan
-            if (t >= 0 && t < 1.8) {
+            // Phase 1: 0.0s–0.95s Departure alignment 40Hz sine hum with lateral pan
+            if (t >= 0 && t < 0.95) {
                 if (!this._alignTriggered) {
                     this._alignTriggered = true;
                     this._startAlignment(t, pan);
@@ -653,8 +653,8 @@
                 }
             }
 
-            // Phase 2–3: 1.8s–3.5s Engine spool & acceleration
-            if (t >= 1.8 && t < 3.5) {
+            // Phase 2–3: 0.95s–1.85s Engine spool & acceleration
+            if (t >= 0.95 && t < 1.85) {
                 this._alignTriggered = true;
                 if (!this._spoolTriggered) {
                     this._spoolTriggered = true;
@@ -664,8 +664,8 @@
                 }
             }
 
-            // Phase 4: 3.5s–6.5s Ignition & tunnel roar
-            if (t >= 3.5 && t < 6.5) {
+            // Phase 4: 1.85s–3.55s Ignition & tunnel roar
+            if (t >= 1.85 && t < 3.55) {
                 if (!this._slamTriggered) {
                     this._alignTriggered = true;
                     this._spoolTriggered = true;
@@ -676,8 +676,8 @@
                 }
             }
 
-            // Phase 5: 6.5s–7.8s Vacuum choke
-            if (t >= 6.5 && t < 7.9) {
+            // Phase 5: 3.55s–4.07s Vacuum choke
+            if (t >= 3.55 && t < 4.07) {
                 if (!this._dropoutTriggered) {
                     this._alignTriggered = true;
                     this._spoolTriggered = true;
@@ -685,21 +685,17 @@
                     this._dropoutTriggered = true;
                     this._startDropout();
                 }
-                if (t < 7.8) {
-                    this._updateDropout(t);
-                } else if (!this._vacuumTriggered) {
-                    this._updateDropout(7.8);
-                }
+                this._updateDropout(t);
             }
 
-            // 7.9s–8.0s: 100ms near-silence dip right before Exit snap
-            if (t >= 7.9 && t < 8.0 && !this._vacuumTriggered) {
+            // 4.07s–4.15s: 80ms near-silence dip right before Exit snap
+            if (t >= 4.07 && t < 4.15 && !this._vacuumTriggered) {
                 this._vacuumTriggered = true;
                 this._enterVacuumDip();
             }
 
-            // Phase 6: t=8.0s Exit snap
-            if (t >= 8.0 && !this._snapTriggered) {
+            // Phase 6: t=4.15s Exit snap
+            if (t >= 4.15 && !this._snapTriggered) {
                 this._alignTriggered = true;
                 this._spoolTriggered = true;
                 this._slamTriggered = true;
@@ -712,7 +708,7 @@
 
         fastForwardTo(t) {
             if (!this._active) return;
-            const target = typeof t === "number" ? t : 6.5;
+            const target = typeof t === "number" ? t : 3.55;
 
             if (!this._masterGain) {
                 this._ensureMasterGain();
@@ -727,7 +723,7 @@
                 this._stopSpool(0.08);
             }
 
-            if (target >= 6.5 && target < 8.0) {
+            if (target >= 3.55 && target < 4.15) {
                 this._alignTriggered = true;
                 this._spoolTriggered = true;
                 this._slamTriggered = true;
@@ -735,13 +731,13 @@
                     this._dropoutTriggered = true;
                     this._startDropout();
                 }
-                if (target < 7.9) {
-                    this._updateDropout(Math.min(target, 7.8));
+                if (target < 4.07) {
+                    this._updateDropout(target);
                 } else if (!this._vacuumTriggered) {
                     this._vacuumTriggered = true;
                     this._enterVacuumDip();
                 }
-            } else if (target >= 8.0) {
+            } else if (target >= 4.15) {
                 this._alignTriggered = true;
                 this._spoolTriggered = true;
                 this._slamTriggered = true;
