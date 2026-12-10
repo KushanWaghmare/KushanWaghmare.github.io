@@ -543,6 +543,7 @@
         }
     }
 
+    root.__EARTH_LAND_MASK__ = EM.landMask;
     registerFormation("hub:contact", EarthMoonContactFormation);
     registerFormation("domain:math:3", EarthMoonContactFormation);
     registerFormation("domain:physics:3", EarthMoonContactFormation);

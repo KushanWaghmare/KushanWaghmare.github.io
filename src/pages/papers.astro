@@ -8,17 +8,17 @@ import "../styles/style.css";
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <title>Research Papers · Kushan Waghmare</title>
-    <meta name="description" content="Preprints and research papers on non-equilibrium Langevin dynamics, high-frequency statistical arbitrage, and symplectic numerical integrators." />
+    <meta name="description" content="Preprints, working papers and formal research reports on non-equilibrium Langevin dynamics, high-frequency statistical arbitrage, symplectic integrators, verified compilers and Riemannian geometry." />
     <meta name="author" content="Kushan Waghmare" />
     <meta name="theme-color" content="#05070e" />
     <link rel="canonical" href="https://kushanwaghmare.github.io/papers.html" />
     <meta property="og:title" content="Research Papers · Kushan Waghmare" />
-    <meta property="og:description" content="Preprints and research papers on non-equilibrium Langevin dynamics, high-frequency statistical arbitrage, and symplectic numerical integrators." />
+    <meta property="og:description" content="Preprints, working papers and formal research reports on non-equilibrium Langevin dynamics, high-frequency statistical arbitrage, and symplectic numerical integrators." />
     <meta property="og:type" content="website" />
     <meta property="og:url" content="https://kushanwaghmare.github.io/papers.html" />
     <meta name="twitter:card" content="summary" />
     <meta name="twitter:title" content="Research Papers · Kushan Waghmare" />
-    <meta name="twitter:description" content="Preprints and research papers on non-equilibrium Langevin dynamics, high-frequency statistical arbitrage, and symplectic numerical integrators." />
+    <meta name="twitter:description" content="Preprints, working papers and formal research reports spanning statistical physics, quantitative finance, systems and geometry." />
     <script type="application/ld+json">{"@context":"https://schema.org","@type":"Person","name":"Kushan Waghmare","url":"https://kushanwaghmare.github.io","email":"mailto:kushanwaghmare@gmail.com","sameAs":["https://github.com/KushanWaghmare","https://orcid.org/0009-0002-1842-8921"],"affiliation":[{"@type":"CollegeOrUniversity","name":"Indian Institute of Technology Madras"},{"@type":"CollegeOrUniversity","name":"Vidya Bharati Mahavidyalaya"}]}</script>
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
     <script is:inline>try{document.documentElement.dataset.theme="dark";localStorage.setItem("theme","dark");const q=new URLSearchParams(location.search);const f=q.get("font")||localStorage.getItem("kw_font")||"space";document.documentElement.dataset.font=f;if(q.get("font"))localStorage.setItem("kw_font",f);const ly=q.get("layout")||localStorage.getItem("kw-layout");document.documentElement.dataset.layout=(ly!=="classic"&&window.innerWidth>=1100)?"callout":"classic";}catch(e){document.documentElement.dataset.theme="dark";document.documentElement.dataset.font="space";document.documentElement.dataset.layout=window.innerWidth>=1100?"callout":"classic";}</script>
@@ -27,243 +27,197 @@ import "../styles/style.css";
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500;700&family=Newsreader:ital,opsz,wght@0,6..72,300;0,6..72,400;0,6..72,500;1,6..72,400&family=Space+Grotesk:wght@600;700&display=swap" />
     <link rel="stylesheet" href="https://api.fontshare.com/v2/css?f[]=general-sans@400,500,600,700&f[]=cabinet-grotesk@700,800&display=swap" />
-        <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css" />
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css" />
     <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js"></script>
     <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/contrib/auto-render.min.js"></script>
-    <script defer src="/shared/data.js?v=82"></script>
+    <script defer src="/shared/data.js?v=83"></script>
     <!-- Simulations: Mathematical Foundations -->
-    <script defer src="/shared/simulations/math/diffusion-math.js?v=82"></script>
-    <script defer src="/shared/simulations/math/mobius-math.js?v=82"></script>
-    <script defer src="/shared/simulations/math/lattice-math.js?v=82"></script>
+    <script defer src="/shared/simulations/math/diffusion-math.js?v=83"></script>
+    <script defer src="/shared/simulations/math/mobius-math.js?v=83"></script>
+    <script defer src="/shared/simulations/math/lattice-math.js?v=83"></script>
     <!-- Simulations: Quantum & Black Hole Physics -->
-    <script defer src="/shared/simulations/quantum/qsim-math.js?v=82"></script>
-    <script defer src="/shared/simulations/blackhole/blackhole-physics.js?v=82"></script>
+    <script defer src="/shared/simulations/quantum/qsim-math.js?v=83"></script>
+    <script defer src="/shared/simulations/blackhole/blackhole-physics.js?v=83"></script>
     <!-- Simulations: Slide Registry -->
-    <script defer src="/shared/simulations/canvas2d/slides.js?v=82"></script>
+    <script defer src="/shared/simulations/canvas2d/slides.js?v=83"></script>
     <!-- Simulations: Unified Particle Engine (Core Stage) -->
-    <script defer src="/shared/simulations/core/thread-math.js?v=82"></script>
-    <script defer src="/shared/simulations/core/gpu-thread-shaders.js?v=82"></script>
-    <script defer src="/shared/simulations/core/gpu-thread-formations.js?v=82"></script>
-    <script defer src="/shared/simulations/laniakea/LaniakeaFormation.js?v=82"></script>
-    <script defer src="/shared/simulations/math/MathFormations.js?v=82"></script>
-    <script defer src="/shared/simulations/physics/PhysicsFormations.js?v=82"></script>
-    <script defer src="/shared/simulations/datascience/DataScienceFormation.js?v=82"></script>
-    <script defer src="/shared/simulations/quant/QuantCrystalFormation.js?v=82"></script>
-    <script defer src="/shared/simulations/cs/QuantumCSFormation.js?v=82"></script>
-    <script defer src="/shared/simulations/contact/EarthMoonContactFormation.js?v=82"></script>
-    <script defer src="/shared/simulations/core/gpu-thread.js?v=82"></script>
+    <script defer src="/shared/simulations/core/thread-math.js?v=83"></script>
+    <script defer src="/shared/simulations/core/gpu-thread-shaders.js?v=83"></script>
+    <script defer src="/shared/simulations/core/gpu-thread-formations.js?v=83"></script>
+    <script defer src="/shared/simulations/laniakea/LaniakeaFormation.js?v=83"></script>
+    <script defer src="/shared/simulations/math/MathFormations.js?v=83"></script>
+    <script defer src="/shared/simulations/physics/PhysicsFormations.js?v=83"></script>
+    <script defer src="/shared/simulations/datascience/DataScienceFormation.js?v=83"></script>
+    <script defer src="/shared/simulations/quant/QuantCrystalFormation.js?v=83"></script>
+    <script defer src="/shared/simulations/cs/QuantumCSFormation.js?v=83"></script>
+    <script defer src="/shared/simulations/contact/EarthMoonContactFormation.js?v=83"></script>
+    <script defer src="/shared/simulations/core/gpu-thread.js?v=83"></script>
     <!-- Hyperspace & Spacecraft Overlay Engine -->
     <script defer src="https://cdn.jsdelivr.net/npm/three@0.149.0/build/three.min.js"></script>
     <script defer src="https://cdn.jsdelivr.net/npm/three@0.147.0/examples/js/loaders/GLTFLoader.js"></script>
     <script defer src="https://cdn.jsdelivr.net/npm/three@0.147.0/examples/js/loaders/DRACOLoader.js"></script>
-    <script defer src="/shared/simulations/hyperspace/HyperspaceEngine.js?v=82"></script>
-    <script defer src="/shared/simulations/hyperspace/SpacecraftController.js?v=82"></script>
-    <script defer src="/shared/simulations/hyperspace/HyperspaceAudio.js?v=82"></script>
-    <script defer src="/shared/simulations/hyperspace/HyperspaceJourneyController.js?v=82"></script>
+    <script defer src="/shared/simulations/hyperspace/HyperspaceEngine.js?v=83"></script>
+    <script defer src="/shared/simulations/hyperspace/SpacecraftController.js?v=83"></script>
+    <script defer src="/shared/simulations/hyperspace/HyperspaceAudio.js?v=83"></script>
+    <script defer src="/shared/simulations/hyperspace/HyperspaceJourneyController.js?v=83"></script>
+    <!-- 3D Poincaré Hyperbolic Ball Stage -->
+    <script defer src="/shared/simulations/papers/PoincareBallStage.js?v=83"></script>
     <!-- App Controller -->
-    <script defer src="/shared/app.js?v=82"></script>
-
+    <script defer src="/shared/app.js?v=83"></script>
 </head>
 <body>
     <canvas id="stage-canvas" class="stage-canvas" aria-hidden="true"></canvas>
-    
+
     <Header />
     <main is:raw id="main">
-    <section class="snap-section hero" id="papers-hero" data-domain="papers" data-sim="papers-index:hero" style="--a:var(--rgb-papers)">
-        <div class="snap-inner">
-            <div class="crumbs" data-hero><a href="/">Home</a> / Research Papers</div>
-            <h1 data-hero>Research Papers</h1>
-            <p class="lead" data-hero>Preprints, working papers and formal research reports spanning statistical learning theory, non-equilibrium Langevin dynamics, quantitative market microstructure, and symplectic numerical integrators.</p>
-            <div class="hero-eq glass" data-hero>$$\frac{\partial p(\boldsymbol\theta, t)}{\partial t}=\nabla_{\boldsymbol\theta}\cdot\Big(\nabla_{\boldsymbol\theta} L(\boldsymbol\theta)\,p(\boldsymbol\theta, t)+D\,\nabla_{\boldsymbol\theta} p(\boldsymbol\theta, t)\Big)$$</div>
-            <div class="snap-jump-pills" data-hero>
-                <span class="snap-jump-label">Selected papers:</span>
-                <a href="#paper-langevin-loss-landscapes" class="pill jump-pill" style="--a:var(--rgb-papers)"><strong>Non-Equilibrium Langevin Dynamics</strong></a><a href="#paper-hft-stat-arb-microstructure" class="pill jump-pill" style="--a:var(--rgb-papers)"><strong>HFT Statistical Arbitrage</strong></a><a href="#paper-symplectic-energy-bounds-nbody" class="pill jump-pill" style="--a:var(--rgb-papers)"><strong>Symplectic N-Body Integrators</strong></a><a href="#paper-verified-ssa-compiler-passes" class="pill jump-pill" style="--a:var(--rgb-papers)"><strong>Verified SSA Compiler Passes</strong></a><a href="#paper-riemannian-immersion-gauss-bonnet" class="pill jump-pill" style="--a:var(--rgb-papers)"><strong>Riemannian Immersion & Holonomy</strong></a>
-            </div>
-        </div>
-        <div class="sim-tag" aria-hidden="true">Poincaré hyperbolic disc · ds² = 4|dz|²/(1 − |z|²)² · conformal Möbius citation geodesics</div>
-        <a class="snap-cue" href="#paper-langevin-loss-landscapes">Scroll to research papers</a>
-    </section>
+        <canvas id="poincare-ball-canvas" class="poincare-ball-canvas" aria-hidden="true"></canvas>
+        <div id="poincare-tooltip" class="poincare-tooltip glass" aria-hidden="true"></div>
 
-    
-    <section class="snap-section project-snap" id="paper-langevin-loss-landscapes" data-domain="papers" data-sim="paper:langevin-loss-landscapes:hero" style="--a:var(--rgb-papers)">
-        <div class="snap-inner" style="max-width:880px">
-            <h2 class="snap-title" data-reveal style="font-size:clamp(26px, 3.6vw, 48px);line-height:1.16">
-                <a href="/paper?p=langevin-loss-landscapes" style="color:inherit;text-decoration:none">Non-Equilibrium Thermodynamics and Langevin Dynamics in High-Dimensional Loss Landscapes</a>
-            </h2>
-            <div class="paper-meta" data-reveal>
-                <span class="venue">arXiv:2604.10842 [stat.ML]</span>
-                <span>·</span>
-                <span>Kushan Waghmare</span>
-                <span class="tag-status">Preprint</span>
-            </div>
-            <p class="lead snap-lead" data-reveal style="margin-top:14px">Continuous-time stochastic gradient descent formulated as an overdamped Langevin diffusion, deriving Kramers escape rates from sharp saddles and anisotropic noise alignment with the Hessian spectrum.</p>
-            <div class="snap-projects" data-reveal style="margin-top:16px">
-                <span class="snap-proj-label">Topics:</span>
-                <span class="snap-proj-pill glass"><strong>Langevin dynamics</strong></span><span class="snap-proj-pill glass"><strong>Fokker-Planck PDE</strong></span><span class="snap-proj-pill glass"><strong>Loss landscapes</strong></span><span class="snap-proj-pill glass"><strong>Non-convex optimisation</strong></span><span class="snap-proj-pill glass"><strong>Statistical physics</strong></span>
-            </div>
-            <div class="snap-actions" data-reveal style="margin-top:22px">
-                <a href="/paper?p=langevin-loss-landscapes" class="snap-cta-btn glass" style="--a:var(--rgb-papers)">
-                    <span>Read Paper &amp; Detailed Abstract</span>
-                    <span class="arr">→</span>
-                </a>
-                <span class="snap-count">arXiv:2604.10842 [stat.ML] · 2026</span>
-            </div>
-        </div>
-        <div class="sim-tag" aria-hidden="true">Non-equilibrium Fokker–Planck Langevin diffusion · Kramers barrier escape across double-well loss landscape</div>
-        <a class="snap-cue" href="#paper-hft-stat-arb-microstructure">Next: HFT Statistical Arbitrage</a>
-    </section>
-    <section class="snap-section project-snap" id="paper-hft-stat-arb-microstructure" data-domain="papers" data-sim="paper:hft-stat-arb-microstructure:hero" style="--a:var(--rgb-papers)">
-        <div class="snap-inner" style="max-width:880px">
-            <h2 class="snap-title" data-reveal style="font-size:clamp(26px, 3.6vw, 48px);line-height:1.16">
-                <a href="/paper?p=hft-stat-arb-microstructure" style="color:inherit;text-decoration:none">Continuous-Time Co-Integration & High-Frequency Statistical Arbitrage with Microstructure Friction</a>
-            </h2>
-            <div class="paper-meta" data-reveal>
-                <span class="venue">Quantitative Finance Working Papers Series</span>
-                <span>·</span>
-                <span>Kushan Waghmare</span>
-                <span class="tag-status">Working Paper</span>
-            </div>
-            <p class="lead snap-lead" data-reveal style="margin-top:14px">Formulating multi-asset statistical arbitrage under bid-ask spreads, execution latency and borrow costs as a Hamilton-Jacobi-Bellman variational inequality with terminal inventory penalty.</p>
-            <div class="snap-projects" data-reveal style="margin-top:16px">
-                <span class="snap-proj-label">Topics:</span>
-                <span class="snap-proj-pill glass"><strong>Statistical arbitrage</strong></span><span class="snap-proj-pill glass"><strong>Ornstein-Uhlenbeck</strong></span><span class="snap-proj-pill glass"><strong>HJB equation</strong></span><span class="snap-proj-pill glass"><strong>Market microstructure</strong></span><span class="snap-proj-pill glass"><strong>Itô calculus</strong></span>
-            </div>
-            <div class="snap-actions" data-reveal style="margin-top:22px">
-                <a href="/paper?p=hft-stat-arb-microstructure" class="snap-cta-btn glass" style="--a:var(--rgb-papers)">
-                    <span>Read Paper &amp; Detailed Abstract</span>
-                    <span class="arr">→</span>
-                </a>
-                <span class="snap-count">Quantitative Finance Working Papers Series · 2026</span>
-            </div>
-        </div>
-        <div class="sim-tag" aria-hidden="true">HFT optimal control inventory q_t & Ornstein–Uhlenbeck spread with quadratic execution penalty γ q²</div>
-        <a class="snap-cue" href="#paper-symplectic-energy-bounds-nbody">Next: Symplectic N-Body Integrators</a>
-    </section>
-    <section class="snap-section project-snap" id="paper-symplectic-energy-bounds-nbody" data-domain="papers" data-sim="paper:symplectic-energy-bounds-nbody:hero" style="--a:var(--rgb-papers)">
-        <div class="snap-inner" style="max-width:880px">
-            <h2 class="snap-title" data-reveal style="font-size:clamp(26px, 3.6vw, 48px);line-height:1.16">
-                <a href="/paper?p=symplectic-energy-bounds-nbody" style="color:inherit;text-decoration:none">Symplectic Preservation and Exact Energy Error Boundedness in Long-Term N-Body Gravitational Integrations</a>
-            </h2>
-            <div class="paper-meta" data-reveal>
-                <span class="venue">Computational Physics & Dynamical Systems</span>
-                <span>·</span>
-                <span>Kushan Waghmare</span>
-                <span class="tag-status">Preprint</span>
-            </div>
-            <p class="lead snap-lead" data-reveal style="margin-top:14px">Backward error analysis and shadow Hamiltonians for symplectic kick-drift-kick leapfrog integrators in self-gravitating disc dynamics over millions of orbital periods.</p>
-            <div class="snap-projects" data-reveal style="margin-top:16px">
-                <span class="snap-proj-label">Topics:</span>
-                <span class="snap-proj-pill glass"><strong>Symplectic integrators</strong></span><span class="snap-proj-pill glass"><strong>Hamiltonian mechanics</strong></span><span class="snap-proj-pill glass"><strong>Backward error analysis</strong></span><span class="snap-proj-pill glass"><strong>N-body gravitation</strong></span><span class="snap-proj-pill glass"><strong>Lie algebra</strong></span>
-            </div>
-            <div class="snap-actions" data-reveal style="margin-top:22px">
-                <a href="/paper?p=symplectic-energy-bounds-nbody" class="snap-cta-btn glass" style="--a:var(--rgb-papers)">
-                    <span>Read Paper &amp; Detailed Abstract</span>
-                    <span class="arr">→</span>
-                </a>
-                <span class="snap-count">Computational Physics & Dynamical Systems · 2025</span>
-            </div>
-        </div>
-        <div class="sim-tag" aria-hidden="true">Symplectic KDK long-term gravitational integration · shadow Hamiltonian H̃ = H + O(Δt²) energy boundedness</div>
-        <a class="snap-cue" href="#paper-verified-ssa-compiler-passes">Next: Verified SSA Compiler Passes</a>
-    </section>
-    <section class="snap-section project-snap" id="paper-verified-ssa-compiler-passes" data-domain="papers" data-sim="paper:verified-ssa-compiler-passes:hero" style="--a:var(--rgb-papers)">
-        <div class="snap-inner" style="max-width:880px">
-            <h2 class="snap-title" data-reveal style="font-size:clamp(26px, 3.6vw, 48px);line-height:1.16">
-                <a href="/paper?p=verified-ssa-compiler-passes" style="color:inherit;text-decoration:none">Formal Verification and Type Preservation for SSA Dominance Optimisation in Numerical Compilers</a>
-            </h2>
-            <div class="paper-meta" data-reveal>
-                <span class="venue">Systems & Programming Languages Technical Reports</span>
-                <span>·</span>
-                <span>Kushan Waghmare</span>
-                <span class="tag-status">Research Report</span>
-            </div>
-            <p class="lead snap-lead" data-reveal style="margin-top:14px">Constructing verified Static Single Assignment (SSA) intermediate representation lowering with dominance-frontier invariants, $\phi$-node resolution and sparse constant propagation.</p>
-            <div class="snap-projects" data-reveal style="margin-top:16px">
-                <span class="snap-proj-label">Topics:</span>
-                <span class="snap-proj-pill glass"><strong>Compilers</strong></span><span class="snap-proj-pill glass"><strong>LLVM IR</strong></span><span class="snap-proj-pill glass"><strong>SSA form</strong></span><span class="snap-proj-pill glass"><strong>Type systems</strong></span><span class="snap-proj-pill glass"><strong>Formal verification</strong></span>
-            </div>
-            <div class="snap-actions" data-reveal style="margin-top:22px">
-                <a href="/paper?p=verified-ssa-compiler-passes" class="snap-cta-btn glass" style="--a:var(--rgb-papers)">
-                    <span>Read Paper &amp; Detailed Abstract</span>
-                    <span class="arr">→</span>
-                </a>
-                <span class="snap-count">Systems & Programming Languages Technical Reports · 2025</span>
-            </div>
-        </div>
-        <div class="sim-tag" aria-hidden="true">Formally verified SSA dominance optimisation · subject reduction & type preservation Γ ⊢ e : τ</div>
-        <a class="snap-cue" href="#paper-riemannian-immersion-gauss-bonnet">Next: Riemannian Immersion & Holonomy</a>
-    </section>
-    <section class="snap-section project-snap" id="paper-riemannian-immersion-gauss-bonnet" data-domain="papers" data-sim="paper:riemannian-immersion-gauss-bonnet:hero" style="--a:var(--rgb-papers)">
-        <div class="snap-inner" style="max-width:880px">
-            <h2 class="snap-title" data-reveal style="font-size:clamp(26px, 3.6vw, 48px);line-height:1.16">
-                <a href="/paper?p=riemannian-immersion-gauss-bonnet" style="color:inherit;text-decoration:none">Curvature Transport & Non-Orientable Boundary Holonomy on Immersed Klein and Möbius Manifolds</a>
-            </h2>
-            <div class="paper-meta" data-reveal>
-                <span class="venue">Differential Geometry & Geometric Analysis</span>
-                <span>·</span>
-                <span>Kushan Waghmare</span>
-                <span class="tag-status">Preprint</span>
-            </div>
-            <p class="lead snap-lead" data-reveal style="margin-top:14px">Geodesic curvature integrals, metric tensor evaluation and non-orientable normal vector transport across continuous topological twist homotopies.</p>
-            <div class="snap-projects" data-reveal style="margin-top:16px">
-                <span class="snap-proj-label">Topics:</span>
-                <span class="snap-proj-pill glass"><strong>Differential geometry</strong></span><span class="snap-proj-pill glass"><strong>Gauss-Bonnet</strong></span><span class="snap-proj-pill glass"><strong>Topology</strong></span><span class="snap-proj-pill glass"><strong>Riemannian manifolds</strong></span><span class="snap-proj-pill glass"><strong>Holonomy</strong></span>
-            </div>
-            <div class="snap-actions" data-reveal style="margin-top:22px">
-                <a href="/paper?p=riemannian-immersion-gauss-bonnet" class="snap-cta-btn glass" style="--a:var(--rgb-papers)">
-                    <span>Read Paper &amp; Detailed Abstract</span>
-                    <span class="arr">→</span>
-                </a>
-                <span class="snap-count">Differential Geometry & Geometric Analysis · 2025</span>
-            </div>
-        </div>
-        <div class="sim-tag" aria-hidden="true">Gauss–Bonnet theorem on non-orientable 2-manifolds · ∬_M K dA + ∮_∂M k_g ds = 2π χ(M) = 0</div>
-        <a class="snap-cue" href="#papers-contact">Next: Collaboration & Contact</a>
-    </section>
+        <section class="papers-hero" id="papers-hero" data-domain="papers" style="--a:var(--rgb-papers)">
+            <div class="papers-hero-inner">
+                <div class="crumbs" data-hero><a href="/">Home</a> / Research Papers</div>
+                <h1 data-hero>Research Papers</h1>
+                <p class="lead papers-hero-lead" data-hero>
+                    Preprints, working papers and formal research reports spanning statistical learning theory,
+                    non-equilibrium Langevin dynamics, quantitative market microstructure, symplectic integrators and Riemannian geometry.
+                </p>
 
-    <section class="snap-section about-contact-section" id="papers-contact" data-domain="contact" data-sim="papers-index:contact" style="--a:var(--rgb-contact)">
-        <div class="snap-inner">
-            <div class="section-head" data-reveal><span class="idx">06</span><h2>Research Enquiries &amp; Collaboration</h2></div>
-            <p class="lead" data-reveal style="margin-bottom:28px">Interested in co-authorship, paper review, or expanding theoretical derivations into production systems? Get in touch directly.</p>
-            <div class="pills" data-reveal style="margin-bottom:36px">
-                <a class="pill" href="/courses">View Academic Coursework →</a>
-                <a class="pill" href="/">← Back to Portfolio Hub</a>
+                <div class="papers-metrics-strip glass" data-hero>
+                    <div class="papers-metric">
+                        <span class="papers-metric-val" id="papers-total-count">5</span>
+                        <span class="papers-metric-lbl">Publications</span>
+                    </div>
+                    <div class="papers-metric-sep" aria-hidden="true"></div>
+                    <div class="papers-metric">
+                        <span class="papers-metric-val">5</span>
+                        <span class="papers-metric-lbl">Research Domains</span>
+                    </div>
+                    <div class="papers-metric-sep" aria-hidden="true"></div>
+                    <div class="papers-metric">
+                        <span class="papers-metric-val">2025 – 2026</span>
+                        <span class="papers-metric-lbl">Active Period</span>
+                    </div>
+                    <div class="papers-metric-sep" aria-hidden="true"></div>
+                    <a class="papers-metric-link" href="https://orcid.org/0009-0002-1842-8921" target="_blank" rel="noopener">
+                        <span class="papers-metric-lbl">ORCID</span>
+                        <span class="papers-metric-val">0009-0002-1842-8921 ↗</span>
+                    </a>
+                </div>
+
+                <div class="papers-hud-bar glass" data-hero>
+                    <div class="papers-hud-status">
+                        <span class="papers-hud-dot" id="poincare-focus-dot"></span>
+                        <span class="papers-hud-label" id="poincare-focus-label">Manifold: Global Hyperbolic View (𝔹³)</span>
+                    </div>
+                    <span class="papers-hud-hint">Drag sphere to orbit · Click node to inspect</span>
+                    <button type="button" class="pill papers-hud-reset" id="poincare-reset-btn">Reset View</button>
+                </div>
+
+                <div class="papers-hero-actions" data-hero>
+                    <a href="#papers-archive" class="snap-cta-btn glass" style="--a:var(--rgb-papers)">
+                        <span>Explore Publications Archive</span>
+                        <span class="arr">↓</span>
+                    </a>
+                    <a href="#papers-contact" class="pill">Collaboration &amp; Contact</a>
+                </div>
             </div>
-            
-        <div class="contact-card glass" data-reveal>
-            <div class="contact-header">
-                <span class="contact-status"><span class="status-dot"></span> Open to quant, ML &amp; systems research</span>
-                <h3 class="contact-title">Get in touch</h3>
-                <p class="contact-lead">For research collaborations, quantitative modelling, or systems engineering roles, email directly or review my code and publications below.</p>
+        </section>
+
+        <section class="papers-archive-section" id="papers-archive" data-domain="papers" style="--a:var(--rgb-papers)">
+            <div class="papers-archive-inner">
+                <div class="papers-section-head" data-reveal>
+                    <div>
+                        <span class="idx">01 · ARCHIVE</span>
+                        <h2>Publications &amp; Preprints</h2>
+                    </div>
+                    <p class="papers-result-count" id="papers-result-count">Showing 5 of 5 papers</p>
+                </div>
+
+                <div class="papers-toolbar glass" data-reveal>
+                    <div class="papers-search-wrap">
+                        <label class="sr-only" for="papers-search">Search publications</label>
+                        <input
+                            type="search"
+                            id="papers-search"
+                            class="papers-search"
+                            placeholder="Search titles, abstracts, equations or topics…"
+                            autocomplete="off"
+                        />
+                    </div>
+                    <div class="papers-filter-groups">
+                        <div class="papers-filter-row" id="papers-domain-filters" role="group" aria-label="Filter by domain">
+                            <button type="button" class="papers-filter-pill is-active" data-domain-filter="all">All Domains</button>
+                            <button type="button" class="papers-filter-pill" data-domain-filter="datascience"><span class="filter-dot" style="background:rgb(var(--rgb-datascience))"></span>Data Science</button>
+                            <button type="button" class="papers-filter-pill" data-domain-filter="quant"><span class="filter-dot" style="background:rgb(var(--rgb-quant))"></span>Quant Finance</button>
+                            <button type="button" class="papers-filter-pill" data-domain-filter="physics"><span class="filter-dot" style="background:rgb(var(--rgb-physics))"></span>Physics</button>
+                            <button type="button" class="papers-filter-pill" data-domain-filter="cs"><span class="filter-dot" style="background:rgb(var(--rgb-cs))"></span>Computer Science</button>
+                            <button type="button" class="papers-filter-pill" data-domain-filter="math"><span class="filter-dot" style="background:rgb(var(--rgb-math))"></span>Mathematics</button>
+                        </div>
+                        <div class="papers-filter-row" id="papers-status-filters" role="group" aria-label="Filter by publication status">
+                            <button type="button" class="papers-filter-pill is-active" data-status-filter="all">All Statuses</button>
+                            <button type="button" class="papers-filter-pill" data-status-filter="Preprint">Preprint</button>
+                            <button type="button" class="papers-filter-pill" data-status-filter="Working Paper">Working Paper</button>
+                            <button type="button" class="papers-filter-pill" data-status-filter="Research Report">Research Report</button>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="papers-list" id="papers-list">
+                    <noscript>
+                        <p class="lead">JavaScript is required to render the interactive publications archive and 3D Poincaré manifold.</p>
+                    </noscript>
+                </div>
+
+                <div class="papers-empty glass" id="papers-empty" hidden>
+                    <p>No publications match the current search or filter criteria.</p>
+                    <button type="button" class="pill" id="papers-clear-filters">Reset Filters</button>
+                </div>
             </div>
-            <div class="contact-grid">
-                <div class="contact-item">
-                    <span class="contact-label">Direct Email</span>
-                    <a href="mailto:kushanwaghmare@gmail.com" class="contact-value">kushanwaghmare@gmail.com</a>
-                    <button type="button" class="copy-btn pill" data-copy="kushanwaghmare@gmail.com" aria-label="Copy email address to clipboard">
-                        <span class="copy-icon">⎘</span> <span class="copy-text">Copy Email</span>
-                    </button>
+        </section>
+
+        <section class="papers-contact-section" id="papers-contact" data-domain="contact" style="--a:var(--rgb-contact)">
+            <div class="papers-archive-inner">
+                <div class="section-head" data-reveal><span class="idx">02</span><h2>Research Enquiries &amp; Collaboration</h2></div>
+                <p class="lead" data-reveal style="margin-bottom:24px">Interested in co-authorship, paper review, or expanding theoretical derivations into production systems? Get in touch directly.</p>
+                <div class="pills" data-reveal style="margin-bottom:28px">
+                    <a class="pill" href="/courses">View Academic Coursework →</a>
+                    <a class="pill" href="/">← Back to Portfolio Hub</a>
                 </div>
-                <div class="contact-item">
-                    <span class="contact-label">Code Repositories</span>
-                    <a href="https://github.com/KushanWaghmare" target="_blank" rel="noopener" class="contact-value">github.com/KushanWaghmare</a>
-                    <a href="https://github.com/KushanWaghmare" target="_blank" rel="noopener" class="pill">View GitHub →</a>
-                </div>
-                <div class="contact-item">
-                    <span class="contact-label">Academic Identity</span>
-                    <a href="https://orcid.org/0009-0002-1842-8921" target="_blank" rel="noopener" class="contact-value">0009-0002-1842-8921</a>
-                    <a href="https://orcid.org/0009-0002-1842-8921" target="_blank" rel="noopener" class="pill">ORCID Record →</a>
-                </div>
-                <div class="contact-item">
-                    <span class="contact-label">Security &amp; Encryption</span>
-                    <span class="contact-value contact-value--mono">4A8F 2B10 9D17 38E4 C901 88A2</span>
-                    <span class="status-badge">GPG Verified</span>
+
+                <div class="contact-card glass" data-reveal>
+                    <div class="contact-header">
+                        <span class="contact-status"><span class="status-dot"></span> Open to quant, ML &amp; systems research</span>
+                        <h3 class="contact-title">Get in touch</h3>
+                        <p class="contact-lead">For research collaborations, quantitative modelling, or systems engineering roles, email directly or review my code and publications below.</p>
+                    </div>
+                    <div class="contact-grid">
+                        <div class="contact-item">
+                            <span class="contact-label">Direct Email</span>
+                            <a href="mailto:kushanwaghmare@gmail.com" class="contact-value">kushanwaghmare@gmail.com</a>
+                            <button type="button" class="copy-btn pill" data-copy="kushanwaghmare@gmail.com" aria-label="Copy email address to clipboard">
+                                <span class="copy-icon">⎘</span> <span class="copy-text">Copy Email</span>
+                            </button>
+                        </div>
+                        <div class="contact-item">
+                            <span class="contact-label">Code Repositories</span>
+                            <a href="https://github.com/KushanWaghmare" target="_blank" rel="noopener" class="contact-value">github.com/KushanWaghmare</a>
+                            <a href="https://github.com/KushanWaghmare" target="_blank" rel="noopener" class="pill">View GitHub →</a>
+                        </div>
+                        <div class="contact-item">
+                            <span class="contact-label">Academic Identity</span>
+                            <a href="https://orcid.org/0009-0002-1842-8921" target="_blank" rel="noopener" class="contact-value">0009-0002-1842-8921</a>
+                            <a href="https://orcid.org/0009-0002-1842-8921" target="_blank" rel="noopener" class="pill">ORCID Record →</a>
+                        </div>
+                        <div class="contact-item">
+                            <span class="contact-label">Security &amp; Encryption</span>
+                            <span class="contact-value contact-value--mono">4A8F 2B10 9D17 38E4 C901 88A2</span>
+                            <span class="status-badge">GPG Verified</span>
+                        </div>
+                    </div>
+                    <div class="kw-footer-bar"><span>© Kushan Waghmare · Poincaré Hyperbolic Manifold</span><a href="#papers-hero" class="pill kw-back-top">↑ Back to Top</a></div>
                 </div>
             </div>
-            <div class="kw-footer-bar"><span>© Kushan Waghmare · Figure-8 Three-Body Stage</span><a href="#intro" class="pill kw-back-top">↑ Warp to Top</a></div>
-        </div>
-        </div>
-        <div class="sim-tag" aria-hidden="true">Non-equilibrium Langevin diffusion · Fokker–Planck collaboration flow · ∂p/∂t = ∇·(∇V p + D∇p)</div>
-    </section></main>
+        </section>
+    </main>
 </body>
 </html>

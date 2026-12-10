@@ -10,6 +10,9 @@ const flagshipProjects = flagshipIds
   .map((id) => SITE.projects.find((p) => p.id === id))
   .filter(Boolean);
 const domainEntries = Object.entries(SITE.domains);
+const domainCounts = Object.fromEntries(
+  domainEntries.map(([key]) => [key, (SITE.projects || []).filter((p) => p.domain === key).length])
+);
 const topPapers = SITE.papers.slice(0, 3);
 ---
 <!doctype html>
@@ -54,13 +57,13 @@ const topPapers = SITE.papers.slice(0, 3);
     <script defer src="/shared/simulations/core/thread-math.js?v=82"></script>
     <script defer src="/shared/simulations/core/gpu-thread-shaders.js?v=82"></script>
     <script defer src="/shared/simulations/core/gpu-thread-formations.js?v=82"></script>
-    <script defer src="/shared/simulations/laniakea/LaniakeaFormation.js?v=82"></script>
+    <script defer src="/shared/simulations/laniakea/LaniakeaFormation.js?v=83"></script>
     <script defer src="/shared/simulations/math/MathFormations.js?v=82"></script>
     <script defer src="/shared/simulations/physics/PhysicsFormations.js?v=82"></script>
-    <script defer src="/shared/simulations/datascience/DataScienceFormation.js?v=84"></script>
+    <script defer src="/shared/simulations/datascience/DataScienceFormation.js?v=87"></script>
     <script defer src="/shared/simulations/quant/QuantCrystalFormation.js?v=82"></script>
     <script defer src="/shared/simulations/cs/QuantumCSFormation.js?v=82"></script>
-    <script defer src="/shared/simulations/contact/EarthMoonContactFormation.js?v=84"></script>
+    <script defer src="/shared/simulations/contact/EarthMoonContactFormation.js?v=85"></script>
     <script defer src="/shared/simulations/core/gpu-thread.js?v=83"></script>
     <!-- Hyperspace & Spacecraft Overlay Engine -->
     <script defer src="https://cdn.jsdelivr.net/npm/three@0.149.0/build/three.min.js"></script>
@@ -68,14 +71,15 @@ const topPapers = SITE.papers.slice(0, 3);
     <script defer src="https://cdn.jsdelivr.net/npm/three@0.147.0/examples/js/loaders/DRACOLoader.js"></script>
     <!-- Modular Section 3D Stages -->
     <script defer src="/shared/simulations/stages/StageManager.js?v=83"></script>
-    <script defer src="/shared/simulations/stages/RiemannZetaStage.js?v=95"></script>
-    <script defer src="/shared/simulations/stages/KerrBlackHoleStage.js?v=91"></script>
+    <script defer src="/shared/simulations/stages/RiemannZetaStage.js?v=97"></script>
+    <script defer src="/shared/simulations/stages/KerrBlackHoleStage.js?v=93"></script>
+    <script defer src="/shared/simulations/stages/EarthMoonStage.js?v=2"></script>
     <script defer src="/shared/simulations/hyperspace/HyperspaceEngine.js?v=83"></script>
     <script defer src="/shared/simulations/hyperspace/SpacecraftController.js?v=83"></script>
     <script defer src="/shared/simulations/hyperspace/HyperspaceAudio.js?v=83"></script>
     <script defer src="/shared/simulations/hyperspace/HyperspaceJourneyController.js?v=84"></script>
     <!-- App Controller -->
-    <script defer src="/shared/app.js?v=96"></script>
+    <script defer src="/shared/app.js?v=98"></script>
 
 </head>
 <body>
@@ -85,11 +89,15 @@ const topPapers = SITE.papers.slice(0, 3);
     <main id="main">
         <section class="snap-section hero" id="intro" data-domain="hub" data-sim="hub:intro" data-enter="zoom" style="--a:var(--rgb-hub)">
             <div class="snap-inner">
+                <span class="sec-kicker" data-hero>01 / Portfolio</span>
                 <h1 data-hero>Kushan<br>Waghmare</h1>
                 <p class="lead" data-hero>Data Science &amp; Quantitative Finance @ IIT Madras</p>
+                <nav class="hero-jumps" data-hero aria-label="Section shortcuts">
+                    <a href="#projects" class="hero-jump-link">Selected Projects <span aria-hidden="true">→</span></a>
+                    <a href="#papers-courses" class="hero-jump-link">Papers <span aria-hidden="true">→</span></a>
+                    <a href="#about-contact" class="hero-jump-link">Contact <span aria-hidden="true">→</span></a>
+                </nav>
             </div>
-            <div class="sim-tag" aria-hidden="true">Laniakea Supercluster · 10¹⁷ M☉ · cosmic velocity streamlines · Great Attractor gravitational basin · red dot: Milky Way</div>
-            <a class="snap-cue" href="#projects">Scroll to selected projects</a>
         </section>
 
         <section class="snap-section home-clean" id="projects" data-domain="physics" data-sim="hub:domain-physics" style="--a:var(--rgb-hub)">
@@ -101,18 +109,23 @@ const topPapers = SITE.papers.slice(0, 3);
                     </div>
                     <a href="/project" class="pill">All projects →</a>
                 </div>
-                <div class="home-grid" data-reveal>
-                    {flagshipProjects.map((p) => (
-                        <a href={`/project?id=${p.id}`} class="home-card" style={`--a:var(--rgb-${p.domain})`}>
-                            <span class="home-card-kicker">{SITE.domains[p.domain]?.short ?? p.domain}</span>
+                <div class="home-proj-list" data-reveal>
+                    {flagshipProjects.map((p, idx) => (
+                        <a href={`/project?id=${p.id}`} class="home-proj-row" style={`--a:var(--rgb-${p.domain})`}>
+                            <div class="home-proj-top">
+                                <span class="home-proj-meta">
+                                    <span class="home-list-idx">{String(idx + 1).padStart(2, "0")}</span>
+                                    <span class="home-card-kicker">{SITE.domains[p.domain]?.short ?? p.domain}</span>
+                                </span>
+                                <div class="home-proj-tags">
+                                    {(p.tags ?? []).slice(0, 2).map((tag) => (
+                                        <span class="tag">{tag}</span>
+                                    ))}
+                                    <span class="home-row-arr" aria-hidden="true">→</span>
+                                </div>
+                            </div>
                             <h3>{p.title}</h3>
                             <p>{p.summary}</p>
-                            <div class="tags">
-                                {(p.tags ?? []).slice(0, 3).map((tag) => (
-                                    <span class="tag">{tag}</span>
-                                ))}
-                            </div>
-                            <span class="home-card-cue">View project →</span>
                         </a>
                     ))}
                 </div>
@@ -128,11 +141,16 @@ const topPapers = SITE.papers.slice(0, 3);
                     </div>
                 </div>
                 <div class="home-domain-list" data-reveal>
-                    {domainEntries.map(([key, d]) => (
+                    {domainEntries.map(([key, d], idx) => (
                         <a href={`/${key}`} class="home-domain-row" style={`--a:var(--rgb-${key})`}>
-                            <span class="home-domain-name">{d.name}</span>
+                            <div class="home-domain-top">
+                                <span class="home-domain-title-wrap">
+                                    <span class="home-list-idx">{String(idx + 1).padStart(2, "0")}</span>
+                                    <span class="home-domain-name">{d.name}</span>
+                                </span>
+                                <span class="home-domain-cue">{domainCounts[key] || 2} projects <span aria-hidden="true">→</span></span>
+                            </div>
                             <span class="home-domain-blurb">{d.blurb}</span>
-                            <span class="home-domain-cue">Explore {d.short} →</span>
                         </a>
                     ))}
                 </div>
@@ -148,16 +166,20 @@ const topPapers = SITE.papers.slice(0, 3);
                                 <span class="sec-kicker">04 / Publications</span>
                                 <h2>Research Papers</h2>
                             </div>
+                            <a href="/papers" class="pill">All papers →</a>
                         </div>
                         <div class="home-list">
-                            {topPapers.map((p) => (
+                            {topPapers.map((p, idx) => (
                                 <a href={`/paper?p=${p.id}`} class="home-list-item">
                                     <strong>{p.title}</strong>
-                                    <span>{p.venue}</span>
+                                    <span class="home-list-meta">
+                                        <span class="home-list-idx">{String(idx + 1).padStart(2, "0")}</span>
+                                        <span>{p.venue}</span>
+                                        {p.status && <span class="home-list-status">{p.status}</span>}
+                                    </span>
                                 </a>
                             ))}
                         </div>
-                        <a href="/papers" class="pill">All papers →</a>
                     </div>
                     <div data-reveal>
                         <div class="home-head">
@@ -165,12 +187,24 @@ const topPapers = SITE.papers.slice(0, 3);
                                 <span class="sec-kicker">04b / Curriculum</span>
                                 <h2>Coursework &amp; Education</h2>
                             </div>
+                            <a href="/courses" class="pill">Full syllabus →</a>
                         </div>
                         <div class="edu home-list">
-                            <a href="/courses" class="edu-link home-list-item"><strong>Indian Institute of Technology Madras</strong><span>Bachelor of Science in Data Science · 2023 – 2027</span><span class="edu-cue">Coursework &amp; Syllabi →</span></a>
-                            <a href="/courses" class="edu-link home-list-item"><strong>Vidya Bharati Mahavidyalaya</strong><span>Bachelor of Science in Physics · 2025 – 2028</span><span class="edu-cue">Coursework &amp; Syllabi →</span></a>
+                            <a href="/courses" class="edu-link home-list-item">
+                                <span class="edu-row-top">
+                                    <strong>Indian Institute of Technology Madras</strong>
+                                    <span class="home-row-arr" aria-hidden="true">→</span>
+                                </span>
+                                <span>Bachelor of Science in Data Science · 2023 – 2027</span>
+                            </a>
+                            <a href="/courses" class="edu-link home-list-item">
+                                <span class="edu-row-top">
+                                    <strong>Vidya Bharati Mahavidyalaya</strong>
+                                    <span class="home-row-arr" aria-hidden="true">→</span>
+                                </span>
+                                <span>Bachelor of Science in Physics · 2025 – 2028</span>
+                            </a>
                         </div>
-                        <a href="/courses" class="pill">Full syllabus →</a>
                     </div>
                 </div>
             </div>
@@ -178,42 +212,50 @@ const topPapers = SITE.papers.slice(0, 3);
 
         <section class="snap-section about-contact-section" id="about-contact" data-domain="contact" data-sim="hub:contact" data-enter="top" style="--a:var(--rgb-contact)">
             <div class="snap-inner">
-                <div class="section-head" data-reveal>
-                    <span class="sec-kicker">05 / Correspondence</span>
-                    <h2>Contact &amp; Skills</h2>
-                </div>
-                <div class="tags" data-reveal><span class="tag">Python</span><span class="tag">C</span><span class="tag">Java</span><span class="tag">SQL</span><span class="tag">Machine Learning</span><span class="tag">Options Pricing</span><span class="tag">Statistical Arbitrage</span><span class="tag">LLVM</span><span class="tag">Pandas</span><span class="tag">Git</span></div>
-                <div class="contact-card glass" data-reveal>
-                    <div class="contact-header">
-                        <span class="contact-status"><span class="status-dot"></span> Open to quant, ML &amp; systems research</span>
-                        <h3 class="contact-title">Direct Correspondence</h3>
-                        <p class="contact-lead">For research collaborations, quantitative modelling, or systems engineering roles, email directly or review my code and publications below.</p>
+                <div class="home-head section-head" data-reveal>
+                    <div>
+                        <span class="sec-kicker">05 / Correspondence</span>
+                        <h2>Contact</h2>
                     </div>
-                    <div class="contact-grid">
-                        <div class="contact-item">
-                            <span class="contact-label">Direct Email</span>
+                    <span class="contact-status"><span class="status-dot"></span> Open to quant, ML &amp; systems research</span>
+                </div>
+                <p class="contact-stack" data-reveal><span class="contact-stack-kicker">STACK</span> Python · C · LLVM · Statistical Arbitrage · Options Pricing · Machine Learning · SQL · Java</p>
+                <div class="contact-card glass" data-reveal>
+                    <p class="contact-lead">For research collaborations, quantitative modelling, or systems engineering roles, email directly or review my repositories and publications below.</p>
+                    <div class="contact-channels">
+                        <div class="contact-row">
+                            <span class="home-list-idx">01</span>
+                            <span class="contact-row-label">EMAIL</span>
                             <a href="mailto:kushanwaghmare@gmail.com" class="contact-value">kushanwaghmare@gmail.com</a>
                             <button type="button" class="copy-btn pill" data-copy="kushanwaghmare@gmail.com" aria-label="Copy email address to clipboard">
-                                <span class="copy-icon">⎘</span> <span class="copy-text">Copy Email</span>
+                                <span class="copy-icon">⎘</span> <span class="copy-text">Copy</span>
                             </button>
                         </div>
-                        <div class="contact-item">
-                            <span class="contact-label">Code Repositories</span>
-                            <a href="https://github.com/KushanWaghmare" target="_blank" rel="noopener" class="contact-value">github.com/KushanWaghmare</a>
-                            <a href="https://github.com/KushanWaghmare" target="_blank" rel="noopener" class="pill">View GitHub →</a>
-                        </div>
-                        <div class="contact-item">
-                            <span class="contact-label">Academic Identity</span>
-                            <a href="https://orcid.org/0009-0002-1842-8921" target="_blank" rel="noopener" class="contact-value">0009-0002-1842-8921</a>
-                            <a href="https://orcid.org/0009-0002-1842-8921" target="_blank" rel="noopener" class="pill">ORCID Record →</a>
-                        </div>
-                        <div class="contact-item">
-                            <span class="contact-label">Security &amp; Encryption</span>
+                        <a href="https://github.com/KushanWaghmare" target="_blank" rel="noopener" class="contact-row contact-row--link">
+                            <span class="home-list-idx">02</span>
+                            <span class="contact-row-label">GITHUB</span>
+                            <span class="contact-value">github.com/KushanWaghmare</span>
+                            <span class="home-row-arr" aria-hidden="true">→</span>
+                        </a>
+                        <a href="https://orcid.org/0009-0002-1842-8921" target="_blank" rel="noopener" class="contact-row contact-row--link">
+                            <span class="home-list-idx">03</span>
+                            <span class="contact-row-label">ORCID</span>
+                            <span class="contact-value">0009-0002-1842-8921</span>
+                            <span class="home-row-arr" aria-hidden="true">→</span>
+                        </a>
+                        <div class="contact-row">
+                            <span class="home-list-idx">04</span>
+                            <span class="contact-row-label">GPG</span>
                             <span class="contact-value contact-value--mono">4A8F 2B10 9D17 38E4 C901 88A2</span>
-                            <span class="status-badge">GPG Verified</span>
+                            <span class="contact-row-actions">
+                                <button type="button" class="copy-btn pill" data-copy="4A8F 2B10 9D17 38E4 C901 88A2" aria-label="Copy GPG key fingerprint to clipboard">
+                                    <span class="copy-icon">⎘</span> <span class="copy-text">Copy</span>
+                                </button>
+                                <span class="status-badge">Verified</span>
+                            </span>
                         </div>
                     </div>
-                    <div class="kw-footer-bar"><span>© Kushan Waghmare · Earth–Moon Telemetry Stage</span><a href="#intro" class="pill kw-back-top">↑ Warp to Top</a></div>
+                    <div class="kw-footer-bar"><span>© Kushan Waghmare · Deep-Space Earth–Moon Stage</span><a href="#intro" class="pill kw-back-top">↑ Warp to Top</a></div>
                 </div>
             </div>
         </section>

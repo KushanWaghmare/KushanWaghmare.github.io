@@ -2313,6 +2313,8 @@ void main() {
             this._lsCursorTarget = { u: 0.5, v: 0.24, active: false, sigma: 0.5, t: 4.0, mag: 0.0 };
             this._lsZeros = [];
             this._lastZeroScanT = NaN;
+            this._fastScan = false;
+            this._zeroIdx = 0;
             this._projScratchVec = null;
             this._projected3D = {
                 head: { x: 0, y: 0, visible: false },
@@ -2376,6 +2378,7 @@ void main() {
             this._ndcVec = null;
             this._domListeners = [];
             this._pointerNDC = { x: 0.0, y: 0.0, active: false };
+            this._cursorProbe = null;
             this._projVec = null;
             this._centred = false;
             this._eqVw = 0;
@@ -2735,6 +2738,21 @@ void main() {
             }
         }
 
+        _resetLandscapeAt(headT) {
+            if (!this.landscapeTex || !this._lsData) return;
+            const dtRow = LS_T_SPAN / LS_ROWS;
+            const frontT = headT + 0.24 * LS_T_SPAN;
+            this._lsFrontRow = LS_ROWS - 1;
+            this._lsFrontT = frontT;
+            for (let r = 0; r < LS_ROWS; r++) {
+                const rowT = frontT - (LS_ROWS - 1 - r) * dtRow;
+                this._writeLandscapeRow(r, rowT);
+            }
+            this.landscapeTex.needsUpdate = true;
+            this._lastZeroScanT = NaN;
+            this._syncLsZeros(headT);
+        }
+
         _advanceLandscapeRing(headT) {
             if (!this.landscapeTex || !this._lsData) return 0.0;
             const dtRow = LS_T_SPAN / LS_ROWS;
@@ -2840,6 +2858,9 @@ void main() {
         }
 
         getReadout() {
+            const KNOWN_ZEROS = [14.1347, 21.0220, 25.0109, 30.4249, 32.9351, 37.5862, 40.9187, 43.3271];
+            let nextIdx = KNOWN_ZEROS.findIndex((g) => g > this.trailHeadT + 0.35);
+            if (nextIdx < 0) nextIdx = 0;
             return {
                 trailHeadT: this.trailHeadT,
                 re: this._headPos.re,
@@ -2847,6 +2868,9 @@ void main() {
                 Z: this._prevHeadZ,
                 lastDetectedZero: this._lastDetectedZero,
                 is3D: this._target3D > 0.5,
+                scanLabel: this._fastScan ? "Scan 2.4×" : "Scan 1.0×",
+                zeroPillLabel: `Zero γ${nextIdx + 1} (${KNOWN_ZEROS[nextIdx].toFixed(1)})`,
+                cursorProbe: this._cursorProbe,
                 screenCenter: {
                     x: this._screenCenter.x,
                     y: this._screenCenter.y,
@@ -2919,14 +2943,6 @@ void main() {
                 [document, "pointerleave", onLeave],
                 [window, "blur", onLeave]
             ];
-
-            if (!this._coordTagEl && document.body) {
-                const el = document.createElement("div");
-                el.className = "rz-coord-tag";
-                el.style.cssText = 'position:fixed;top:0;left:0;pointer-events:none;z-index:20;font:500 11px/1 "JetBrains Mono",ui-monospace,SFMono-Regular,Menlo,monospace;color:rgba(203,213,225,0.42);opacity:0;transition:opacity 180ms ease;letter-spacing:0.02em;white-space:nowrap;';
-                document.body.appendChild(el);
-                this._coordTagEl = el;
-            }
         }
 
         _updateCursorPlane(ptrX, ptrY, dt) {
@@ -2960,6 +2976,7 @@ void main() {
                             this._lsCursorTarget.sigma = sigma;
                             this._lsCursorTarget.t = tHit;
                             this._lsCursorTarget.mag = Math.hypot(this._lsProbeTmp.re, this._lsProbeTmp.im);
+                            this._lsCursorTarget.argDeg = Math.atan2(this._lsProbeTmp.im, this._lsProbeTmp.re) * (180.0 / Math.PI);
                             this._hoverIntensity += (1.0 - this._hoverIntensity) * Math.min(1.0, dt * 10.0);
                         } else {
                             this._lsCursorTarget.active = false;
@@ -3006,34 +3023,23 @@ void main() {
                 this._cursorLocal.y += (this._cursorTarget.y - this._cursorLocal.y) * cLerp;
             }
 
-            if (this._coordTagEl) {
-                let overUi = false;
-                const activeSim = typeof window !== "undefined" ? window.__ACTIVE_HUB_SIM__ : "";
-                const wrongSim = Boolean(activeSim && activeSim !== "hub:domain-math");
-                if (this._cursorScreen.active && typeof document !== "undefined" && document.elementFromPoint) {
-                    const hitEl = document.elementFromPoint(this._cursorScreen.x, this._cursorScreen.y);
-                    overUi = Boolean(hitEl && hitEl.closest && hitEl.closest("a, button, .home-card, .home-domain-row, .home-list-item, .contact-card, .kw-editorial-col, .home-head, .section-head, .tags, .kw-eq-hud, .nav"));
-                }
-                if (!wrongSim && !overUi && this._hoverIntensity > 0.04 && this._cursorScreen.active && !holdingLens) {
-                    if (isLandscape && this._lsCursorTarget.active) {
-                        const sg = this._lsCursorTarget.sigma;
-                        const th = this._lsCursorTarget.t;
-                        const mg = this._lsCursorTarget.mag;
-                        this._coordTagEl.textContent = `s = ${sg.toFixed(2)} + ${th.toFixed(2)}i · |ζ(s)| = ${mg.toFixed(2)}`;
-                    } else {
-                        const re = this._cursorLocal.x;
-                        const im = this._cursorLocal.y;
-                        const sign = im >= 0 ? "+" : "−";
-                        this._coordTagEl.textContent = `w = ${re.toFixed(2)} ${sign} ${Math.abs(im).toFixed(2)}i`;
-                    }
-                    const tagW = this._coordTagEl.offsetWidth || 210;
-                    const tx = Math.max(12, Math.min((this._vpWidth || 1440) - tagW - 12, Math.round(this._cursorScreen.x + 14)));
-                    const ty = Math.max(58, Math.round(this._cursorScreen.y - 18));
-                    this._coordTagEl.style.transform = `translate3d(${tx}px, ${ty}px, 0)`;
-                    this._coordTagEl.style.opacity = String(Math.min(1.0, this._hoverIntensity).toFixed(2));
-                } else {
-                    this._coordTagEl.style.opacity = "0";
-                }
+            let overUi = false;
+            const activeSim = typeof window !== "undefined" ? window.__ACTIVE_HUB_SIM__ : "";
+            const wrongSim = Boolean(activeSim && activeSim !== "hub:domain-math");
+            if (this._cursorScreen.active && typeof document !== "undefined" && document.elementFromPoint) {
+                const hitEl = document.elementFromPoint(this._cursorScreen.x, this._cursorScreen.y);
+                overUi = Boolean(hitEl && hitEl.closest && hitEl.closest("a, button, .home-card, .home-proj-row, .home-domain-row, .home-list-item, .contact-card, .contact-row, .kw-editorial-col, .home-head, .section-head, .tags, .kw-eq-hud, .nav"));
+            }
+            if (!wrongSim && !overUi && this._hoverIntensity > 0.06 && this._cursorScreen.active && !holdingLens && isLandscape && this._lsCursorTarget.active) {
+                this._cursorProbe = {
+                    active: true,
+                    sigma: this._lsCursorTarget.sigma,
+                    t: this._lsCursorTarget.t,
+                    mag: this._lsCursorTarget.mag,
+                    argDeg: this._lsCursorTarget.argDeg || 0
+                };
+            } else {
+                this._cursorProbe = null;
             }
         }
 
@@ -3103,8 +3109,30 @@ void main() {
             return this.scene;
         }
 
+        toggleScanSpeed() {
+            this._fastScan = !this._fastScan;
+            this._syncSimTag();
+            return this._fastScan;
+        }
+
         onClick() {
-            // Single unified 3D Gravity-Well Topography mode (old helix removed)
+            if (!this._initialized) return;
+            const KNOWN_ZEROS = [14.1347, 21.0220, 25.0109, 30.4249, 32.9351, 37.5862, 40.9187, 43.3271];
+            let nextIdx = KNOWN_ZEROS.findIndex((g) => g > this.trailHeadT + 0.35);
+            if (nextIdx < 0) nextIdx = 0;
+            this._zeroIdx = nextIdx;
+            const targetGamma = KNOWN_ZEROS[nextIdx];
+            this.trailHeadT = targetGamma;
+            this._resetLandscapeAt(targetGamma);
+            const ev = evalZetaCriticalHybrid(targetGamma, this._lsZeroTmp);
+            this._headPos.re = ev.re;
+            this._headPos.im = ev.im;
+            this._prevHeadZ = ev.Z;
+            this._hasPrevHeadZ = true;
+            this._lastSampledHeadT = targetGamma;
+            this._lastDetectedZero = targetGamma;
+            this._originFlashAge = 0.0;
+            this._syncSimTag();
         }
 
         resize(w, h, dpr) {
@@ -3195,7 +3223,7 @@ void main() {
             // 2. Logarithmic zero-density window scaling (~2.35 smooth loops, zero spiderweb, zero wraps)
             const density = Math.log(Math.max(this.trailHeadT, 12.0) / TWO_PI);
             const dynamicWindowSpan = (2.35 * TWO_PI) / density;
-            const dynamicSpeed = (1.15 / (density * 0.45)) * (1.0 + 1.15 * this._eqVw + 0.55 * this._eqDw);
+            const dynamicSpeed = (1.15 / (density * 0.45)) * (this._fastScan ? 2.4 : 1.0) * (1.0 + 1.15 * this._eqVw + 0.55 * this._eqDw);
             this.trailHeadT += stepDt * dynamicSpeed * motion;
             const frontRowFloat = this._advanceLandscapeRing(this.trailHeadT);
             this._syncLsZeros(this.trailHeadT);
@@ -3552,10 +3580,7 @@ void main() {
                 }
                 this._domListeners = [];
             }
-            if (this._coordTagEl && this._coordTagEl.parentNode) {
-                this._coordTagEl.parentNode.removeChild(this._coordTagEl);
-            }
-            this._coordTagEl = null;
+            this._cursorProbe = null;
             this._tagEl = null;
             this._readoutEl = null;
             this._initialized = false;

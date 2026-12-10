@@ -66,6 +66,8 @@
             this._lensVel = 0;
             this._lensMass = 0.38;
             this._dw = 0; this._vw = 0;  // smoothed equation-hover weights (density / velocity)
+            this._cartographyMode = true;
+            this._focusIdx = 0;
             this.nDynamic = 48;
             this._gpuStaticUploaded = false;
             this.gpuUploadCount = 0;
@@ -257,11 +259,19 @@
             }
             this._portraitBuilt = this.layout.portrait;
             this._syncPrev = true;
+            const FOCUS_LIST = [
+                { name: "Local Group", uv: LK_LG },
+                { name: "Virgo Cluster", uv: [0.7048, 0.3555] },
+                { name: "Great Attractor", uv: [0.8490, 0.3387] },
+                { name: "Fornax Basin", uv: [0.3422, 0.6021] }
+            ];
             if (typeof window !== "undefined") {
                 const cur = (window.__CURSOR__ = window.__CURSOR__ || { x: 0, y: 0, down: false, active: false, strength: 0.38 });
                 window.__LANIAKEA_MAP__ = window.__LANIAKEA_MAP__ || { ready: false, yaw: 0, pitch: 0, unitPx: 600, portrait: false, mode: 0, insideness: 0, lensPx: this.LENS_PX, localGroup: null, cursor: cur };
                 window.__LANIAKEA_MAP__.cursor = cur;
+                const foc = FOCUS_LIST[this._focusIdx] || FOCUS_LIST[0];
                 Object.assign(window.__LANIAKEA_MAP__, { labels: LK_LABELS, LG: LK_LG, aspect: LK_ASPECT, mlyH: LK_MLY_H, vig: lkVig, formation: this, lensPx: this._lensPx, insideness: this.insideness || 0,
+                    cartography: this._cartographyMode, focusIdx: this._focusIdx, focusName: foc.name, focusUV: foc.uv, focusPoint: null,
                     projectUV: (u, v, dz) => this.projectUV(u, v, dz), uvFromScreen: (x, y) => this.uvFromScreen(x, y), densityAt: (u, v) => this.densityAt(u, v), velocityAt: (u, v) => this.velocityAt(u, v), zAt: (u, v) => lkZ(u, v) - lkZ(LK_LG[0], LK_LG[1]) });
             }
             this.initialized = true;
@@ -334,7 +344,29 @@
             const hp = window.__LANIAKEA_MAP__; if (hp) { hp.ready = true; hp.unitPx = g.unitPx; hp.portrait = g.portrait; }
         }
 
+        toggleCartographyMode() {
+            this._cartographyMode = !this._cartographyMode;
+            const hp = typeof window !== "undefined" ? window.__LANIAKEA_MAP__ : null;
+            if (hp) hp.cartography = this._cartographyMode;
+            return this._cartographyMode;
+        }
+
         onClick() {
+            const FOCUS_LIST = [
+                { name: "Local Group", uv: LK_LG },
+                { name: "Virgo Cluster", uv: [0.7048, 0.3555] },
+                { name: "Great Attractor", uv: [0.8490, 0.3387] },
+                { name: "Fornax Basin", uv: [0.3422, 0.6021] }
+            ];
+            this._focusIdx = (this._focusIdx + 1) % FOCUS_LIST.length;
+            const foc = FOCUS_LIST[this._focusIdx];
+            const hp = typeof window !== "undefined" ? window.__LANIAKEA_MAP__ : null;
+            if (hp) {
+                hp.focusIdx = this._focusIdx;
+                hp.focusName = foc.name;
+                hp.focusUV = foc.uv;
+                hp.focusPoint = this.projectUV(foc.uv[0], foc.uv[1], 0);
+            }
             const tag = typeof document !== "undefined" ? document.querySelector('#intro .sim-tag, [data-sim="hub:intro"] .sim-tag') : null;
             if (tag) tag.textContent = "Laniakea Supercluster · 10¹⁷ M☉ · 100,000 galaxies · Great Attractor gravitational basin";
         }
@@ -399,7 +431,10 @@
                 hp.insideness = ins;
                 hp.lensPx = this._lensPx;
                 hp.lens = this.lens;
+                hp.cartography = this._cartographyMode;
                 hp.localGroup = this.projectUV(LK_LG[0], LK_LG[1], 0);
+                const fuv = hp.focusUV || LK_LG;
+                hp.focusPoint = this.projectUV(fuv[0], fuv[1], 0);
             }
 
             const loc = this.loc, role = this.role, bc = this.baseCol, bs = this.baseSize, dens = this.dens, tmpP = [0, 0, 0];

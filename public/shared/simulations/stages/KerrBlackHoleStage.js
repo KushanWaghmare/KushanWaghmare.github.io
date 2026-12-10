@@ -416,6 +416,9 @@ void main() {
             this._morphProgress = 0.0; // 0 = extremal Kerr, 1 = Schwarzschild
             this._spin = EXTREMAL_SPIN;
             this._bl = computeBoyerLindquist(EXTREMAL_SPIN);
+            this._edgeOnMode = false;
+            this._baseIncDeg = BASE_INCLINATION_DEG;
+            this._targetIncDeg = BASE_INCLINATION_DEG;
 
             this._unfoldElapsed = 0.0;
             this._elapsedTime = 0.0;
@@ -447,13 +450,89 @@ void main() {
             this._hitVec = null;
             this._ndcVec = null;
             this._domListeners = [];
-            this._coordTagEl = null;
             this._tagEl = null;
             this._eqVw = 0;
             this._eqDw = 0;
+            this._cursorHit = { active: false, r: 0, g: 1 };
             this._screenCenterVec = null;
+            this._projVec = null;
+            this._projRings = null;
+            this._projLandmarks = null;
             this._screenCenter = { x: 860, y: 450, radiusPx: 220 };
             this._initialized = false;
+        }
+
+        _projectEquatorial(rBL, phiRad, outPt) {
+            if (!this._camera || !this._camPos || !this.rootGroup || !this.THREE) return null;
+            if (!this._projVec) this._projVec = new this.THREE.Vector3();
+            const px = rBL * Math.cos(phiRad);
+            const pz = rBL * Math.sin(phiRad);
+            const dx = px - this._camPos.x;
+            const dy = -this._camPos.y;
+            const dz = pz - this._camPos.z;
+            const depth = dx * this._camFwd.x + dy * this._camFwd.y + dz * this._camFwd.z;
+            if (depth <= 0.1) return null;
+            const sx = (dx * this._camRight.x + dy * this._camRight.y + dz * this._camRight.z) / depth;
+            const sy = (dx * this._camUp.x + dy * this._camUp.y + dz * this._camUp.z) / depth;
+            const lx = sx / FOV_SCALE * (QUAD_H * 0.5);
+            const ly = sy / FOV_SCALE * (QUAD_H * 0.5);
+            this._projVec.set(lx, ly, 0.0).applyMatrix4(this.rootGroup.matrixWorld).project(this._camera);
+            const x = (this._projVec.x * 0.5 + 0.5) * this._vpWidth;
+            const y = (-this._projVec.y * 0.5 + 0.5) * this._vpHeight;
+            if (outPt) {
+                outPt.x = x;
+                outPt.y = y;
+                outPt.front = depth <= CAM_DIST;
+                return outPt;
+            }
+            return { x, y, front: depth <= CAM_DIST };
+        }
+
+        _updateProjected3D() {
+            if (!this._camera || !this._camPos || !this.rootGroup) return;
+            const N_RING = 36;
+            const RING_KEYS = ["rPlus", "rIsco", "rErgo", "r5", "r10"];
+            if (!this._projRings) {
+                this._projRings = {};
+                for (let rk = 0; rk < RING_KEYS.length; rk++) {
+                    const arr = [];
+                    for (let i = 0; i < N_RING; i++) arr.push({ x: 0, y: 0, front: true });
+                    this._projRings[RING_KEYS[rk]] = arr;
+                }
+            }
+            const radii = [this._bl.rPlus, this._bl.rIsco, this._bl.rErgo, 5.0, 9.2];
+            for (let rk = 0; rk < RING_KEYS.length; rk++) {
+                const pts = this._projRings[RING_KEYS[rk]];
+                const rVal = radii[rk];
+                for (let i = 0; i < N_RING; i++) {
+                    const a = (i / N_RING) * Math.PI * 2.0;
+                    this._projectEquatorial(rVal, a, pts[i]);
+                }
+            }
+            if (!this._projLandmarks) {
+                this._projLandmarks = [
+                    { key: "horizon", title: "EVENT HORIZON", sub: "", x: 0, y: 0 },
+                    { key: "isco", title: "ISCO ORBIT", sub: "", x: 0, y: 0 },
+                    { key: "ergo", title: "ERGOSPHERE", sub: "", x: 0, y: 0 },
+                    { key: "photon", title: "PHOTON SPHERE", sub: "", x: 0, y: 0 },
+                    { key: "dopplerBoost", title: "APPROACHING LIMB", sub: "", x: 0, y: 0 },
+                    { key: "dopplerRecede", title: "RECEDING LIMB", sub: "", x: 0, y: 0 }
+                ];
+            }
+            const rPh = 1.0 + Math.sqrt(Math.max(0.0, 1.0 - this._spin));
+            const specs = [
+                [this._bl.rPlus, -0.55, `r₊ = ${this._bl.rPlus.toFixed(2)}M · black hole boundary`],
+                [this._bl.rIsco, 0.92, `r = ${this._bl.rIsco.toFixed(2)}M · marginally stable`],
+                [2.0, -2.05, `r_E = 2.00M · frame-dragging`],
+                [rPh, 2.35, `r_ph = ${rPh.toFixed(2)}M · unstable light ring`],
+                [3.6, 2.85, "g > 1 · Doppler flux boost"],
+                [4.0, -0.15, "g < 1 · gravitational redshift"]
+            ];
+            for (let i = 0; i < specs.length; i++) {
+                const lm = this._projLandmarks[i];
+                lm.sub = specs[i][2];
+                this._projectEquatorial(specs[i][0], specs[i][1], lm);
+            }
         }
 
         init(ctx) {
@@ -593,14 +672,6 @@ void main() {
                 [document, "pointerleave", onLeave],
                 [window, "blur", onLeave]
             ];
-
-            if (!this._coordTagEl && document.body) {
-                const el = document.createElement("div");
-                el.className = "kerr-coord-tag";
-                el.style.cssText = 'position:fixed;top:0;left:0;pointer-events:none;z-index:20;font:500 11px/1 "JetBrains Mono",ui-monospace,SFMono-Regular,Menlo,monospace;color:rgba(203,213,225,0.45);opacity:0;transition:opacity 180ms ease;letter-spacing:0.02em;white-space:nowrap;';
-                document.body.appendChild(el);
-                this._coordTagEl = el;
-            }
         }
 
         _updateEquatorialHover(ptrX, ptrY) {
@@ -647,23 +718,18 @@ void main() {
                 }
             }
 
-            if (this._coordTagEl) {
-                const minHoverR = Math.max(0.5 * this._bl.rIsco, 2.45);
-                let overUi = false;
-                const activeSim = typeof window !== "undefined" ? window.__ACTIVE_HUB_SIM__ : "";
-                const wrongSim = Boolean(activeSim && activeSim !== "hub:domain-physics");
-                if (active && typeof document !== "undefined" && document.elementFromPoint) {
-                    const hitEl = document.elementFromPoint(this._cursorScreen.x, this._cursorScreen.y);
-                    overUi = Boolean(hitEl && hitEl.closest && hitEl.closest("a, button, .home-card, .home-domain-row, .home-list-item, .contact-card, .kw-editorial-col, .home-head, .section-head, .tags, .kw-eq-hud, .nav"));
-                }
-                if (!wrongSim && !overUi && active && outsideShadow && hitR >= minHoverR && hitR <= 13.5) {
-                    this._coordTagEl.textContent = `r = ${hitR.toFixed(2)}M · g = ${hitG.toFixed(2)}`;
-                    this._coordTagEl.style.transform = `translate3d(${Math.round(this._cursorScreen.x + 14)}px, ${Math.round(this._cursorScreen.y - 18)}px, 0)`;
-                    this._coordTagEl.style.opacity = "1";
-                } else {
-                    this._coordTagEl.style.opacity = "0";
-                }
+            const minHoverR = Math.max(0.5 * this._bl.rIsco, 2.45);
+            let overUi = false;
+            const activeSim = typeof window !== "undefined" ? window.__ACTIVE_HUB_SIM__ : "";
+            const wrongSim = Boolean(activeSim && activeSim !== "hub:domain-physics");
+            if (active && typeof document !== "undefined" && document.elementFromPoint) {
+                const hitEl = document.elementFromPoint(this._cursorScreen.x, this._cursorScreen.y);
+                overUi = Boolean(hitEl && hitEl.closest && hitEl.closest("a, button, .home-card, .home-proj-row, .home-domain-row, .home-list-item, .contact-card, .contact-row, .kw-editorial-col, .home-head, .section-head, .tags, .kw-eq-hud, .nav"));
             }
+            const isValidHit = !wrongSim && !overUi && active && outsideShadow && hitR >= minHoverR && hitR <= 13.5;
+            this._cursorHit.active = isValidHit;
+            this._cursorHit.r = hitR;
+            this._cursorHit.g = hitG;
         }
 
         _isCleanHost() {
@@ -698,12 +764,19 @@ void main() {
                 rPlus: this._bl.rPlus,
                 rIsco: this._bl.rIsco,
                 rErgo: this._bl.rErgo,
-                inclinationDeg: BASE_INCLINATION_DEG + this._parallaxY * 12.0,
+                inclinationDeg: this._baseIncDeg + this._parallaxY * 12.0,
+                viewLabel: this._edgeOnMode ? "Edge-On 6°" : "Oblique 17°",
+                modeLabel: this._targetSpin > 0.5 ? "Extremal Kerr" : "Schwarzschild",
+                cursorHit: this._cursorHit.active ? { active: true, r: this._cursorHit.r, g: this._cursorHit.g } : null,
                 screenCenter: {
                     x: this._screenCenter.x,
                     y: this._screenCenter.y,
                     radiusPx: this._screenCenter.radiusPx
-                }
+                },
+                proj3D: this._projRings ? {
+                    rings: this._projRings,
+                    landmarks: this._projLandmarks
+                } : null
             };
         }
 
@@ -719,6 +792,14 @@ void main() {
 
         getScene() {
             return this.scene;
+        }
+
+        toggleInclination() {
+            if (!this._initialized) return false;
+            this._edgeOnMode = !this._edgeOnMode;
+            this._targetIncDeg = this._edgeOnMode ? 6.5 : BASE_INCLINATION_DEG;
+            this._syncSimTag();
+            return this._edgeOnMode;
         }
 
         onClick() {
@@ -778,7 +859,8 @@ void main() {
             this._parallaxX += (ptrX - this._parallaxX) * pLerp;
             this._parallaxY += (ptrY - this._parallaxY) * pLerp;
 
-            const incRad = (BASE_INCLINATION_DEG + this._parallaxY * 12.0) * (Math.PI / 180.0);
+            this._baseIncDeg += (this._targetIncDeg - this._baseIncDeg) * Math.min(1.0, stepDt * 3.8);
+            const incRad = (this._baseIncDeg + this._parallaxY * 12.0) * (Math.PI / 180.0);
             const azRad = (this._parallaxX * 9.0) * (Math.PI / 180.0);
             const cosInc = Math.cos(incRad);
             this._camPos.set(
@@ -836,14 +918,15 @@ void main() {
                 this._shipPosUniform.set(0.0, 0.0, 0.0);
             }
             this._updateEquatorialHover(ptrX, ptrY);
+            this._updateProjected3D();
             this._syncSimTag();
 
             // 6. Push uniforms
             if (this.calloutMesh) {
-                this.calloutMesh.visible = !cleanHost || eqAlpha > 0.01;
+                this.calloutMesh.visible = !cleanHost;
             }
             const opacity = typeof st.ingressOpacity === "number" ? st.ingressOpacity : 1.0;
-            const calloutOp = cleanHost ? opacity * eqAlpha : opacity;
+            const calloutOp = cleanHost ? 0.0 : opacity;
             const uK = this.kerrMat.uniforms;
             uK.uTime.value = this._elapsedTime;
             uK.uSpin.value = this._spin;
@@ -875,11 +958,10 @@ void main() {
                 }
                 this._domListeners = [];
             }
-            if (this._coordTagEl && this._coordTagEl.parentNode) {
-                this._coordTagEl.parentNode.removeChild(this._coordTagEl);
-            }
-            this._coordTagEl = null;
             this._tagEl = null;
+            this._projVec = null;
+            this._projRings = null;
+            this._projLandmarks = null;
             this.kerrMesh = null;
             this.calloutMesh = null;
             this.rootGroup = null;
