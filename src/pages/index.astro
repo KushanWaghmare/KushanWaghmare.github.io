@@ -111,7 +111,7 @@ const topPapers = SITE.papers.slice(0, 3);
                 </div>
                 <div class="home-proj-list" data-reveal>
                     {flagshipProjects.map((p, idx) => (
-                        <a href={`/project?id=${p.id}`} class="home-proj-row">
+                        <a href={`/project?id=${p.id}`} class="home-proj-row" style={`--k:${(idx / (flagshipProjects.length - 1)) * 2 - 1}`}>
                             <div class="home-proj-top">
                                 <span class="home-proj-meta">
                                     <span class="home-list-idx">{String(idx + 1).padStart(2, "0")}</span>
@@ -142,7 +142,7 @@ const topPapers = SITE.papers.slice(0, 3);
                 </div>
                 <div class="home-domain-list" data-reveal>
                     {domainEntries.map(([key, d], idx) => (
-                        <a href={`/${key}`} class="home-domain-row">
+                        <a href={`/${key}`} class="home-domain-row" style={`--k:${(idx / (domainEntries.length - 1)) * 2 - 1}`}>
                             <div class="home-domain-top">
                                 <span class="home-domain-title-wrap">
                                     <span class="home-list-idx">{String(idx + 1).padStart(2, "0")}</span>
@@ -170,7 +170,7 @@ const topPapers = SITE.papers.slice(0, 3);
                         </div>
                         <div class="home-list">
                             {topPapers.map((p, idx) => (
-                                <a href={`/paper?p=${p.id}`} class="home-list-item">
+                                <a href={`/paper?p=${p.id}`} class="home-list-item" style={`--k:${(idx / (topPapers.length - 1)) * 2 - 1}`}>
                                     <strong>{p.title}</strong>
                                     <span class="home-list-meta">
                                         <span class="home-list-idx">{String(idx + 1).padStart(2, "0")}</span>
@@ -190,14 +190,14 @@ const topPapers = SITE.papers.slice(0, 3);
                             <a href="/courses" class="pill">Full syllabus →</a>
                         </div>
                         <div class="edu home-list">
-                            <a href="/courses" class="edu-link home-list-item">
+                            <a href="/courses" class="edu-link home-list-item" style="--k:-1">
                                 <span class="edu-row-top">
                                     <strong>Indian Institute of Technology Madras</strong>
                                     <span class="home-row-arr" aria-hidden="true">→</span>
                                 </span>
                                 <span>Bachelor of Science in Data Science · 2023 – 2027</span>
                             </a>
-                            <a href="/courses" class="edu-link home-list-item">
+                            <a href="/courses" class="edu-link home-list-item" style="--k:1">
                                 <span class="edu-row-top">
                                     <strong>Vidya Bharati Mahavidyalaya</strong>
                                     <span class="home-row-arr" aria-hidden="true">→</span>
@@ -223,7 +223,7 @@ const topPapers = SITE.papers.slice(0, 3);
                 <div class="contact-card glass" data-reveal>
                     <p class="contact-lead">For research collaborations, quantitative modelling, or systems engineering roles, email directly or review my repositories and publications below.</p>
                     <div class="contact-channels">
-                        <div class="contact-row">
+                        <div class="contact-row" style="--k:-1">
                             <span class="home-list-idx">01</span>
                             <span class="contact-row-label">EMAIL</span>
                             <a href="mailto:kushanwaghmare@gmail.com" class="contact-value">kushanwaghmare@gmail.com</a>
@@ -231,19 +231,19 @@ const topPapers = SITE.papers.slice(0, 3);
                                 <span class="copy-icon">⎘</span> <span class="copy-text">Copy</span>
                             </button>
                         </div>
-                        <a href="https://github.com/KushanWaghmare" target="_blank" rel="noopener" class="contact-row contact-row--link">
+                        <a href="https://github.com/KushanWaghmare" target="_blank" rel="noopener" class="contact-row contact-row--link" style="--k:-0.33">
                             <span class="home-list-idx">02</span>
                             <span class="contact-row-label">GITHUB</span>
                             <span class="contact-value">github.com/KushanWaghmare</span>
                             <span class="home-row-arr" aria-hidden="true">→</span>
                         </a>
-                        <a href="https://orcid.org/0009-0002-1842-8921" target="_blank" rel="noopener" class="contact-row contact-row--link">
+                        <a href="https://orcid.org/0009-0002-1842-8921" target="_blank" rel="noopener" class="contact-row contact-row--link" style="--k:0.33">
                             <span class="home-list-idx">03</span>
                             <span class="contact-row-label">ORCID</span>
                             <span class="contact-value">0009-0002-1842-8921</span>
                             <span class="home-row-arr" aria-hidden="true">→</span>
                         </a>
-                        <div class="contact-row">
+                        <div class="contact-row" style="--k:1">
                             <span class="home-list-idx">04</span>
                             <span class="contact-row-label">GPG</span>
                             <span class="contact-value contact-value--mono">4A8F 2B10 9D17 38E4 C901 88A2</span>

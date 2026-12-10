@@ -5989,3 +5989,27 @@ html[data-page="hub"] .about-contact-section .contact-card:hover::before {
 .home-card:hover::before {
     --c: rgba(var(--a, 125, 178, 255), 1);
 }
+
+/* Tint ramp: each row steps from a lightened accent (first) to a deepened accent (last); --k runs -1..1 */
+html[data-page="hub"] .home-proj-row,
+html[data-page="hub"] .home-domain-row,
+html[data-page="hub"] #papers-courses .home-list-item,
+html[data-page="hub"] .contact-row {
+    --row-c: color-mix(in srgb, color-mix(in srgb, rgb(var(--a)), #ffffff calc(max(0, -1 * var(--k, 0)) * 42%)), #05070e calc(max(0, var(--k, 0)) * 48%));
+}
+html[data-page="hub"] .home-proj-row:not(:hover),
+html[data-page="hub"] .home-domain-row:not(:hover),
+html[data-page="hub"] #papers-courses .home-list-item:not(:hover) {
+    border-left-color: var(--row-c);
+}
+html[data-page="hub"] .home-proj-row .home-list-idx,
+html[data-page="hub"] .home-proj-row .home-card-kicker,
+html[data-page="hub"] .home-domain-row .home-domain-cue,
+html[data-page="hub"] #papers-courses .home-list-idx,
+html[data-page="hub"] #papers-courses .home-list-status,
+html[data-page="hub"] .contact-row .home-list-idx {
+    color: var(--row-c);
+}
+html[data-page="hub"] .contact-row {
+    border-left: 2px solid var(--row-c);
+}
