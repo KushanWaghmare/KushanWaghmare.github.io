@@ -100,7 +100,7 @@ const topPapers = SITE.papers.slice(0, 3);
             </div>
         </section>
 
-        <section class="snap-section home-clean" id="projects" data-domain="physics" data-sim="hub:domain-physics" style="--a:var(--rgb-hub)">
+        <section class="snap-section home-clean" id="projects" data-domain="physics" data-sim="hub:domain-physics" style="--a:var(--rgb-datascience)">
             <div class="snap-inner">
                 <div class="home-head" data-reveal>
                     <div>
@@ -111,7 +111,7 @@ const topPapers = SITE.papers.slice(0, 3);
                 </div>
                 <div class="home-proj-list" data-reveal>
                     {flagshipProjects.map((p, idx) => (
-                        <a href={`/project?id=${p.id}`} class="home-proj-row" style={`--a:var(--rgb-${p.domain})`}>
+                        <a href={`/project?id=${p.id}`} class="home-proj-row">
                             <div class="home-proj-top">
                                 <span class="home-proj-meta">
                                     <span class="home-list-idx">{String(idx + 1).padStart(2, "0")}</span>
@@ -132,7 +132,7 @@ const topPapers = SITE.papers.slice(0, 3);
             </div>
         </section>
 
-        <section class="snap-section home-clean" id="domains" data-domain="math" data-sim="hub:domain-math" style="--a:var(--rgb-hub)">
+        <section class="snap-section home-clean" id="domains" data-domain="math" data-sim="hub:domain-math" style="--a:var(--rgb-math)">
             <div class="snap-inner">
                 <div class="home-head" data-reveal>
                     <div>
@@ -142,7 +142,7 @@ const topPapers = SITE.papers.slice(0, 3);
                 </div>
                 <div class="home-domain-list" data-reveal>
                     {domainEntries.map(([key, d], idx) => (
-                        <a href={`/${key}`} class="home-domain-row" style={`--a:var(--rgb-${key})`}>
+                        <a href={`/${key}`} class="home-domain-row">
                             <div class="home-domain-top">
                                 <span class="home-domain-title-wrap">
                                     <span class="home-list-idx">{String(idx + 1).padStart(2, "0")}</span>
@@ -210,7 +210,7 @@ const topPapers = SITE.papers.slice(0, 3);
             </div>
         </section>
 
-        <section class="snap-section about-contact-section" id="about-contact" data-domain="contact" data-sim="hub:contact" data-enter="top" style="--a:var(--rgb-contact)">
+        <section class="snap-section about-contact-section" id="about-contact" data-domain="contact" data-sim="hub:contact" data-enter="top" style="--a:var(--rgb-physics)">
             <div class="snap-inner">
                 <div class="home-head section-head" data-reveal>
                     <div>

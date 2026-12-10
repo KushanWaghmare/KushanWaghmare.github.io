@@ -959,6 +959,9 @@
                             }
                         }
                     }
+                    const nav = document.querySelector("header.nav");
+                    const secAccent = entry.target.style && entry.target.style.getPropertyValue("--a").trim();
+                    if (nav && secAccent) nav.style.setProperty("--a", secAccent);
                     const d = entry.target.dataset.domain;
                     if (d && D.dataset.domain !== d) {
                         D.dataset.domain = d;

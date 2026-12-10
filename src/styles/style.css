@@ -95,6 +95,7 @@ html[data-domain="contact"] { --a: var(--rgb-contact); }
 html[data-domain="hub"] { --a: var(--rgb-hub); }
 
 html,
+.nav,
 .snap-section,
 .pill,
 .snap-cta-btn,
@@ -498,6 +499,11 @@ html[data-domain="physics"] .nav-live { height: 28px; margin-top: -3px; margin-b
     margin-left: 4px;
 }
 .nav-contact-link::after { display: none !important; }
+html[data-page="hub"] .nav-contact-link {
+    --a: var(--rgb-physics);
+    --a-text: rgb(var(--rgb-physics));
+    --la: var(--rgb-physics);
+}
 .nav-contact-link:hover {
     background: linear-gradient(180deg, rgba(var(--a), 0.26) 0%, rgba(var(--a), 0.12) 100%) !important;
     border-color: var(--a-text);
@@ -4424,27 +4430,82 @@ html[data-layout="callout"] #domain-math .kw-editorial-col {
     opacity: 0.5;
 }
 
-/* Bottom-right floating equation HUD across all homepage sections (unified Section 04 Observatory style) */
+/* Bottom-right floating equation HUD across all homepage sections */
 .kw-eq-hud--floating,
 .kw-eq-hud--laniakea {
-    --a: var(--rgb-papers);
     position: absolute;
     right: clamp(18px, 2.8vw, 38px);
     bottom: max(clamp(20px, 3vh, 34px), env(safe-area-inset-bottom));
     z-index: 25;
     margin: 0;
-    padding: 14px 18px 14px;
+    padding: 9px 13px 9px;
     border-radius: 0;
-    width: min(468px, calc(100vw - 36px));
+    width: min(370px, calc(100vw - 36px));
     min-width: 0;
-    max-width: min(468px, calc(100vw - 36px));
+    max-width: min(370px, calc(100vw - 36px));
+}
+
+.kw-eq-hud--floating .kw-eq-topbar,
+.kw-eq-hud--laniakea .kw-eq-topbar {
+    gap: 8px;
+    padding-bottom: 6px;
+    margin-bottom: 7px;
+}
+
+.kw-eq-hud--floating .kw-eq-kicker,
+.kw-eq-hud--laniakea .kw-eq-kicker {
+    font-size: 0.54rem;
+    letter-spacing: 0.07em;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.kw-eq-hud--floating .kw-eq-top-actions,
+.kw-eq-hud--laniakea .kw-eq-top-actions {
+    gap: 6px;
+}
+
+.kw-eq-hud--floating .kw-eq-shape-pill,
+.kw-eq-hud--laniakea .kw-eq-shape-pill,
+.kw-eq-hud--floating .kw-eq-mode-pill,
+.kw-eq-hud--laniakea .kw-eq-mode-pill {
+    font-size: 0.55rem;
 }
 
 .kw-eq-hud--floating .kw-eq-row,
 .kw-eq-hud--laniakea .kw-eq-row {
-    font-size: clamp(0.92rem, 1.18vw, 1.06rem);
-    min-height: 28px;
+    font-size: clamp(0.76rem, 0.96vw, 0.86rem);
+    min-height: 22px;
     align-items: baseline;
+}
+
+.kw-eq-hud--floating .kw-eq-chip,
+.kw-eq-hud--laniakea .kw-eq-chip {
+    padding: 0 2px 3px;
+}
+
+.kw-eq-hud--floating .kw-eq-progress,
+.kw-eq-hud--laniakea .kw-eq-progress {
+    margin: 7px 0 6px;
+}
+
+.kw-eq-hud--floating .kw-eq-footer,
+.kw-eq-hud--laniakea .kw-eq-footer {
+    gap: 3px;
+}
+
+.kw-eq-hud--floating .kw-eq-readout,
+.kw-eq-hud--laniakea .kw-eq-readout {
+    font-size: 0.62rem;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.kw-eq-hud--floating .kw-eq-legend,
+.kw-eq-hud--laniakea .kw-eq-legend {
+    font-size: 0.58rem;
+    gap: 3px 10px;
 }
 
 .snap-section .snap-inner {
@@ -4548,7 +4609,7 @@ html[data-layout="callout"] .kw-editorial-col:has(.kw-eq-hud) .snap-eq,
     font-size: 0.7rem;
     letter-spacing: 0.14em;
     text-transform: uppercase;
-    color: rgba(182, 208, 245, 0.56);
+    color: rgba(241, 243, 249, 0.56);
     margin-bottom: 5px;
     text-shadow: 0 1px 10px rgba(0, 0, 0, 0.8);
 }
@@ -4877,10 +4938,10 @@ html[data-page="hub"] .about-contact-section .tags .tag {
     font-family: var(--mono);
     font-size: 0.76rem;
     letter-spacing: 0.05em;
-    color: rgba(206, 224, 250, 0.76);
+    color: rgba(241, 243, 249, 0.78);
     text-decoration: none;
     padding-bottom: 2px;
-    border-bottom: 1px solid rgba(var(--a, 96, 156, 255), 0.28);
+    border-bottom: 1px solid rgba(var(--a, 96, 156, 255), 0.34);
     transition: color 180ms ease, border-color 180ms ease, transform 180ms ease;
 }
 .hero-jump-link:hover {
@@ -4937,7 +4998,7 @@ html[data-page="hub"] .about-contact-section .tags .tag {
 .home-row-arr {
     font-family: var(--mono);
     font-size: 0.76rem;
-    color: rgba(206, 222, 248, 0.64);
+    color: rgba(241, 243, 249, 0.64);
     transition: transform 180ms ease, color 180ms ease;
 }
 .home-proj-row:hover .home-row-arr,
@@ -4978,8 +5039,12 @@ html[data-page="hub"] .about-contact-section .tags .tag {
     font-family: var(--mono);
     font-size: 0.74rem;
     line-height: 1.55;
-    color: rgba(203, 213, 225, 0.74);
+    color: rgba(241, 243, 249, 0.74);
     letter-spacing: 0.02em;
+}
+html[data-page="hub"] .about-contact-section .status-dot {
+    background: rgb(var(--a));
+    box-shadow: 0 0 10px rgba(var(--a), 0.8);
 }
 .contact-stack-kicker {
     color: rgb(var(--a));
