@@ -4657,6 +4657,7 @@ html[data-page="hub"] .about-contact-section .section-head h2 {
     padding: 14px 12px 16px 14px;
     border: none;
     border-left: 2px solid rgba(var(--a), 0.52);
+    border-bottom: 1px solid rgba(255, 255, 255, 0.09);
     border-radius: 0;
     background: transparent;
     backdrop-filter: none;
@@ -4693,6 +4694,7 @@ html[data-page="hub"] .about-contact-section .section-head h2 {
     flex-direction: column;
     gap: 5px;
     padding: 13px 12px 13px 14px;
+    border-bottom: 1px solid rgba(255, 255, 255, 0.09);
     border-left: 2px solid rgba(var(--a), 0.55);
     text-decoration: none;
     color: inherit;
@@ -4778,6 +4780,7 @@ html[data-page="hub"] .about-contact-section .section-head h2 {
     padding: 13px 10px 13px 12px;
     border: none;
     border-left: 2px solid rgba(var(--a), 0.36);
+    border-bottom: 1px solid rgba(255, 255, 255, 0.09);
     border-radius: 0;
     background: transparent;
     backdrop-filter: none;
@@ -4875,6 +4878,7 @@ html[data-page="hub"] #papers-courses .home-list-item {
     gap: 2px;
     background: transparent;
     border: none;
+    border-bottom: 1px solid rgba(255, 255, 255, 0.07);
     border-left: 2px solid rgba(var(--a), 0.42);
     border-radius: 0;
     transition: background 180ms ease, border-left-color 180ms ease, transform 180ms ease;
@@ -4947,6 +4951,7 @@ html[data-page="hub"] .about-contact-section .tags .tag {
     gap: 4px;
     padding: 11px 10px 11px 14px;
     border-left: 2px solid rgba(var(--a), 0.52);
+    border-bottom: 1px solid rgba(255, 255, 255, 0.09);
     text-decoration: none;
     color: inherit;
     text-shadow: 0 1px 14px rgba(0, 0, 0, 0.85);
@@ -5048,6 +5053,7 @@ html[data-page="hub"] .about-contact-section .status-dot {
     align-items: center;
     gap: 8px;
     padding: 9px 4px 9px 6px;
+    border-bottom: 1px solid rgba(255, 255, 255, 0.08);
     text-decoration: none;
     color: inherit;
     transition: background-color 180ms ease, transform 180ms ease;
