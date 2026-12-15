@@ -4033,6 +4033,11 @@ const initNavSim = (c) => {
 
             const collapseBtn = hud.querySelector(".kw-eq-collapse");
             if (collapseBtn) {
+                if (isFloatingHud && window.innerWidth <= 760) {
+                    hud.classList.add("is-collapsed");
+                    collapseBtn.setAttribute("aria-expanded", "false");
+                    collapseBtn.textContent = "+";
+                }
                 collapseBtn.addEventListener("click", (e) => {
                     e.stopPropagation();
                     const collapsed = hud.classList.toggle("is-collapsed");

@@ -4636,7 +4636,6 @@ html[data-page="hub"] .about-contact-section .section-head h2 {
     gap: 16px;
     margin-bottom: 20px;
     padding-bottom: 12px;
-    border-bottom: 1px solid rgba(255, 255, 255, 0.1);
     flex-wrap: wrap;
 }
 .home-hero-actions {
@@ -4658,7 +4657,6 @@ html[data-page="hub"] .about-contact-section .section-head h2 {
     padding: 14px 12px 16px 14px;
     border: none;
     border-left: 2px solid rgba(var(--a), 0.52);
-    border-bottom: 1px solid rgba(255, 255, 255, 0.09);
     border-radius: 0;
     background: transparent;
     backdrop-filter: none;
@@ -4686,7 +4684,6 @@ html[data-page="hub"] .about-contact-section .section-head h2 {
     backdrop-filter: none;
     -webkit-backdrop-filter: none;
     border: none;
-    border-top: 1px solid rgba(255, 255, 255, 0.09);
     border-radius: 0;
     overflow: visible;
     box-shadow: none;
@@ -4696,7 +4693,6 @@ html[data-page="hub"] .about-contact-section .section-head h2 {
     flex-direction: column;
     gap: 5px;
     padding: 13px 12px 13px 14px;
-    border-bottom: 1px solid rgba(255, 255, 255, 0.09);
     border-left: 2px solid rgba(var(--a), 0.55);
     text-decoration: none;
     color: inherit;
@@ -4713,9 +4709,6 @@ html[data-page="hub"] .about-contact-section .section-head h2 {
     display: inline-flex;
     align-items: baseline;
     gap: 10px;
-}
-.home-domain-row:last-child {
-    border-bottom: 1px solid rgba(255, 255, 255, 0.09);
 }
 .home-domain-row:hover {
     background: rgba(255, 255, 255, 0.042);
@@ -4777,7 +4770,6 @@ html[data-page="hub"] .about-contact-section .section-head h2 {
     flex-direction: column;
     gap: 0;
     margin-bottom: 18px;
-    border-top: 1px solid rgba(255, 255, 255, 0.09);
 }
 .home-list-item {
     display: flex;
@@ -4786,7 +4778,6 @@ html[data-page="hub"] .about-contact-section .section-head h2 {
     padding: 13px 10px 13px 12px;
     border: none;
     border-left: 2px solid rgba(var(--a), 0.36);
-    border-bottom: 1px solid rgba(255, 255, 255, 0.09);
     border-radius: 0;
     background: transparent;
     backdrop-filter: none;
@@ -4817,7 +4808,6 @@ html[data-page="hub"] .about-contact-section .contact-card.glass {
     backdrop-filter: none !important;
     -webkit-backdrop-filter: none !important;
     border: none !important;
-    border-top: 1px solid rgba(255, 255, 255, 0.11) !important;
     border-left: 2px solid rgba(var(--a), 0.45) !important;
     border-radius: 0 !important;
     box-shadow: none !important;
@@ -4857,7 +4847,6 @@ html[data-page="hub"] #papers-courses .two-col {
 }
 html[data-page="hub"] #papers-courses .two-col > div:nth-child(2) {
     padding-top: 10px;
-    border-top: 1px solid rgba(255, 255, 255, 0.08);
 }
 html[data-page="hub"] #papers-courses .home-head {
     margin-bottom: 5px;
@@ -4886,7 +4875,6 @@ html[data-page="hub"] #papers-courses .home-list-item {
     gap: 2px;
     background: transparent;
     border: none;
-    border-bottom: 1px solid rgba(255, 255, 255, 0.07);
     border-left: 2px solid rgba(var(--a), 0.42);
     border-radius: 0;
     transition: background 180ms ease, border-left-color 180ms ease, transform 180ms ease;
@@ -4952,7 +4940,6 @@ html[data-page="hub"] .about-contact-section .tags .tag {
 .home-proj-list {
     display: flex;
     flex-direction: column;
-    border-top: 1px solid rgba(255, 255, 255, 0.09);
 }
 .home-proj-row {
     display: flex;
@@ -4960,7 +4947,6 @@ html[data-page="hub"] .about-contact-section .tags .tag {
     gap: 4px;
     padding: 11px 10px 11px 14px;
     border-left: 2px solid rgba(var(--a), 0.52);
-    border-bottom: 1px solid rgba(255, 255, 255, 0.09);
     text-decoration: none;
     color: inherit;
     text-shadow: 0 1px 14px rgba(0, 0, 0, 0.85);
@@ -5054,7 +5040,6 @@ html[data-page="hub"] .about-contact-section .status-dot {
 .contact-channels {
     display: flex;
     flex-direction: column;
-    border-top: 1px solid rgba(255, 255, 255, 0.09);
     margin: 12px 0 14px;
 }
 .contact-row {
@@ -5063,7 +5048,6 @@ html[data-page="hub"] .about-contact-section .status-dot {
     align-items: center;
     gap: 8px;
     padding: 9px 4px 9px 6px;
-    border-bottom: 1px solid rgba(255, 255, 255, 0.08);
     text-decoration: none;
     color: inherit;
     transition: background-color 180ms ease, transform 180ms ease;
@@ -6012,4 +5996,94 @@ html[data-page="hub"] .contact-row .home-list-idx {
 }
 html[data-page="hub"] .contact-row {
     border-left: 2px solid var(--row-c);
+}
+
+/* Mobile-first hub ergonomics (<= 760px): free scroll, 3D top window, obsidian scrim, inline collapsed HUD, 44px rows */
+@media (max-width: 760px) {
+    html[data-page="hub"],
+    html[data-page="hub"] body,
+    html[data-page="hub"] main {
+        scroll-snap-type: none !important;
+    }
+    html[data-page="hub"] .snap-section,
+    html[data-page="hub"] .snap-section.hero,
+    html[data-page="hub"] .about-contact-section {
+        height: auto !important;
+        min-height: auto !important;
+        scroll-snap-align: none !important;
+        padding: 148px 16px 36px !important;
+        justify-content: flex-start !important;
+    }
+    html[data-page="hub"] #intro.snap-section.hero {
+        padding-top: 108px !important;
+        min-height: 78svh !important;
+        justify-content: flex-end !important;
+    }
+    html[data-page="hub"] .snap-inner,
+    html[data-page="hub"] #papers-courses .kw-editorial-col {
+        max-height: none !important;
+        overflow: visible !important;
+        padding-bottom: 0 !important;
+    }
+    html[data-page="hub"] .home-proj-list,
+    html[data-page="hub"] .home-domain-list,
+    html[data-page="hub"] #papers-courses .home-list {
+        background: rgba(5, 7, 14, 0.74);
+        border: 1px solid rgba(205, 224, 255, 0.09);
+        backdrop-filter: blur(10px);
+        -webkit-backdrop-filter: blur(10px);
+    }
+    html[data-page="hub"] .kw-eq-hud--floating,
+    html[data-page="hub"] .kw-eq-hud--laniakea {
+        position: relative !important;
+        right: auto !important;
+        left: auto !important;
+        bottom: auto !important;
+        width: 100% !important;
+        min-width: 0 !important;
+        max-width: none !important;
+        margin: 14px 0 0 !important;
+        padding: 9px 12px !important;
+    }
+    html[data-page="hub"] .kw-eq-hud--floating .kw-eq-collapse {
+        min-width: 32px;
+        min-height: 28px;
+    }
+    html[data-page="hub"] .home-proj-row,
+    html[data-page="hub"] .home-domain-row,
+    html[data-page="hub"] #papers-courses .home-list-item {
+        min-height: 44px;
+        padding: 12px 12px 12px 14px;
+    }
+    html[data-page="hub"] .home-proj-top {
+        flex-wrap: wrap;
+        gap: 6px 10px;
+    }
+    html[data-page="hub"] #papers-courses .home-head {
+        flex-wrap: wrap;
+    }
+    html[data-page="hub"] .contact-row {
+        grid-template-columns: 20px 52px 1fr;
+        gap: 4px 8px;
+        padding: 12px 8px 12px 10px;
+        min-height: 44px;
+    }
+    html[data-page="hub"] .contact-row .contact-value {
+        grid-column: 1 / -1;
+        grid-row: 2;
+        white-space: normal !important;
+        overflow: visible !important;
+        text-overflow: clip !important;
+        word-break: break-word;
+        padding-left: 28px;
+    }
+    html[data-page="hub"] .contact-row > .copy-btn,
+    html[data-page="hub"] .contact-row > .home-row-arr,
+    html[data-page="hub"] .contact-row > .contact-row-actions {
+        justify-self: end;
+    }
+    html[data-page="hub"] .contact-row .pill {
+        min-height: 32px;
+        padding: 4px 10px;
+    }
 }

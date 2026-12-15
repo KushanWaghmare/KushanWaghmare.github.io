@@ -17,16 +17,16 @@
         DEPARTURE_END: 0.95,
         SPOOL_START: 0.95,
         SPOOL_END: 1.35,
-        IGNITION_END: 1.85,
-        SWAP_AT: 2.65,
-        TUNNEL_END: 3.55,
-        DROPOUT_END: 4.15,
-        SNAP_AT: 4.15,
-        SHOCKWAVE_END: 4.62,
-        HANDOFF_START: 4.55,
-        UI_FADE_START: 4.80,
-        UI_FADE_END: 5.60,
-        TOTAL: 5.80
+        IGNITION_END: 1.50,
+        SWAP_AT: 1.70,
+        TUNNEL_END: 1.95,
+        DROPOUT_END: 2.55,
+        SNAP_AT: 2.55,
+        SHOCKWAVE_END: 3.02,
+        HANDOFF_START: 2.95,
+        UI_FADE_START: 3.20,
+        UI_FADE_END: 4.00,
+        TOTAL: 4.20
     };
 
     var HUB_SECTION_IDS = [
