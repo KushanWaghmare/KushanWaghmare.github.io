@@ -610,7 +610,7 @@
         return `
         <section class="snap-section hero" id="proj-hero" data-domain="${p.domain}" data-sim="project:${p.id}:hero">
             <div class="snap-inner">
-                <div class="crumbs" data-hero><a href="index.html">Home</a> / <a href="${d.file}">${d.name}</a> / ${p.title}</div>
+                <div class="crumbs" data-hero><a href="/">Home</a> / <a href="${d.file}">${d.name}</a> / ${p.title}</div>
                 <h1 data-hero>${p.title}</h1>
                 <p class="lead" data-hero>${p.summary}</p>
                 <div class="tags" style="margin-top:14px" data-hero>${tags([p.status, ...p.tags])}</div>
@@ -674,7 +674,7 @@
                 <p class="lead" data-reveal>Explore other technical deep-dives in ${d.name} or navigate back to the domain index.</p>
                 <div class="pn snap-nav-grid" data-reveal>
                     ${nb.map((n) => `
-                    <a class="card glass" href="project.html?p=${n.id}">
+                    <a class="card glass" href="/project?p=${n.id}">
                         <span class="no">${n === sib[i - 1] ? "← Previous" : "Next →"}</span>
                         <h3>${n.title}</h3>
                         <p>${n.summary}</p>
@@ -683,7 +683,7 @@
                 </div>
                 <div class="pills" data-reveal style="margin-top:24px">
                     <a class="pill" href="${d.file}">← All ${d.name} projects</a>
-                    <a class="pill" href="index.html">← Back to Hub</a>
+                    <a class="pill" href="/">← Back to Hub</a>
                 </div>
             </div>
             <div class="sim-tag" aria-hidden="true">${(window.SLIDE_SIMS && SLIDE_SIMS[`project:${p.id}:nav`]?.caption) || "Related project navigation & domain links"}</div>
@@ -692,7 +692,7 @@
 
     /* ---------- research paper detail page template ---------- */
     const paperDetailPage = (p) => {
-        const d = SITE.domains[p.domain] || { name: "Data Science", file: "datascience.html" };
+        const d = SITE.domains[p.domain] || { name: "Data Science", file: "/datascience" };
         const papers = SITE.papers || [];
         const i = papers.findIndex((x) => x.id === p.id);
         const prev = i > 0 ? papers[i - 1] : null;
@@ -700,7 +700,7 @@
         return `
         <section class="snap-section hero" id="paper-hero" data-domain="papers" data-sim="paper:${p.id}:hero" style="--a:var(--rgb-papers)">
             <div class="snap-inner" style="max-width:980px">
-                <div class="crumbs" data-hero><a href="index.html">Home</a> / <a href="papers.html">Research Papers</a> / <span>${p.short || p.title}</span></div>
+                <div class="crumbs" data-hero><a href="/">Home</a> / <a href="/papers">Research Papers</a> / <span>${p.short || p.title}</span></div>
                 <h1 data-hero style="font-size:clamp(24px, 3.2vw, 42px);line-height:1.2;max-width:980px">${p.title}</h1>
                 <div class="paper-meta" data-hero>
                     <span class="venue">${p.venue}</span>
@@ -720,7 +720,7 @@
                     <button type="button" class="copy-btn pill" data-copy="${p.bibtex.replace(/"/g, '&quot;')}" aria-label="Copy BibTeX Citation">
                         <span class="copy-icon">⎘</span> <span class="copy-text">Copy BibTeX</span>
                     </button>
-                    <a href="papers.html" class="pill">← All Papers</a>
+                    <a href="/papers" class="pill">← All Papers</a>
                 </div>
             </div>
             <div class="sim-tag" aria-hidden="true">${(window.SLIDE_SIMS && SLIDE_SIMS[`paper:${p.id}:hero`]?.caption) || (window.SIM_TAGS && window.SECTION_SIMS && SIM_TAGS[SECTION_SIMS["paper:" + p.id]]) || "Fokker–Planck Langevin diffusion · ∂p/∂t = ∇·(∇V p + D∇p) · Kramers double-well escape"}</div>
@@ -757,14 +757,14 @@
                     <pre class="eq glass" style="padding:14px 18px;border-radius:10px;font-family:var(--mono);font-size:12px;color:var(--fg);overflow-x:auto;white-space:pre;margin:10px 0"><code>${p.bibtex}</code></pre>
                     <div class="pn snap-nav-grid" style="margin-top:14px;margin-bottom:14px">
                         ${prev ? `
-                        <a class="card glass" href="paper.html?p=${prev.id}">
+                        <a class="card glass" href="/paper?p=${prev.id}">
                             <span class="no">← Previous Paper</span>
                             <h3 style="font-size:15px;line-height:1.25">${prev.title}</h3>
                             <p style="font-size:12.5px">${prev.summary}</p>
                             <span class="go">Read paper deep-dive</span>
                         </a>` : ""}
                         ${next ? `
-                        <a class="card glass" href="paper.html?p=${next.id}">
+                        <a class="card glass" href="/paper?p=${next.id}">
                             <span class="no">Next Paper →</span>
                             <h3 style="font-size:15px;line-height:1.25">${next.title}</h3>
                             <p style="font-size:12.5px">${next.summary}</p>
@@ -772,9 +772,9 @@
                         </a>` : ""}
                     </div>
                     <div class="pills" style="margin-top:14px">
-                        <a class="pill" href="papers.html">← All Research Papers</a>
+                        <a class="pill" href="/papers">← All Research Papers</a>
                         <a class="pill" href="${d.file}">Explore ${d.name} Domain →</a>
-                        <a class="pill" href="index.html">← Back to Hub</a>
+                        <a class="pill" href="/">← Back to Hub</a>
                     </div>
                 </div>
             </div>
@@ -3837,8 +3837,10 @@ const initNavSim = (c) => {
 
     let introEqReadoutBound = false;
     let liveEqReadoutsBound = false;
+    let lastReadouts = {};
     let eqGlobalBound = false;
     const initSectionEquationHuds = () => {
+        lastReadouts = {};
         window.__SECTION_EQ_MODE__ = window.__SECTION_EQ_MODE__ || { sim: "hub:intro", mode: 0 };
         const isHubPage = Boolean(D && D.dataset && D.dataset.page === "hub");
         const secs = document.querySelectorAll(".snap-section");
@@ -4126,7 +4128,6 @@ const initNavSim = (c) => {
             document.addEventListener("pointerleave", clearStageCursor);
             window.addEventListener("blur", clearStageCursor);
 
-            const lastReadouts = {};
             const setReadout = (sim, txt) => {
                 if (!txt || lastReadouts[sim] === txt) return;
                 const el = document.querySelector(`.kw-eq-hud[data-sim="${sim}"] .kw-eq-readout`);
@@ -5030,27 +5031,26 @@ const initNavSim = (c) => {
     const initPage = () => {
         disposePapersStage();
         const u = new URL(location.href);
-        const seg = u.pathname.split("/").filter(Boolean).pop() || "index";
-        const file = seg.endsWith(".html") ? seg : seg + ".html";
-        const domKey = keys.find((k) => SITE.domains[k].file === file);
+        const seg = (u.pathname.split("/").filter(Boolean).pop() || "index").replace(/\.html$/, "");
+        const domKey = keys.find((k) => k === seg || SITE.domains[k].file === "/" + seg);
         let curPage = "hub", curDomain = "hub", curTitle = "Kushan Waghmare · Portfolio";
         if (domKey) {
             curPage = "domain";
             curDomain = domKey;
             curTitle = `${SITE.domains[domKey].name} · Kushan Waghmare`;
-        } else if (file === "project.html") {
+        } else if (seg === "project") {
             curPage = "project";
             curDomain = "hub";
             curTitle = "Project · Kushan Waghmare";
-        } else if (file === "paper.html") {
+        } else if (seg === "paper") {
             curPage = "paper";
             curDomain = "papers";
             curTitle = "Research Paper · Kushan Waghmare";
-        } else if (file === "papers.html") {
+        } else if (seg === "papers") {
             curPage = "papers";
             curDomain = "papers";
             curTitle = "Research Papers · Kushan Waghmare";
-        } else if (file === "courses.html") {
+        } else if (seg === "courses") {
             curPage = "courses";
             curDomain = "courses";
             curTitle = "Academic Coursework & Curricula · Kushan Waghmare";
@@ -5239,7 +5239,7 @@ const initNavSim = (c) => {
 
             if (push) history.pushState(null, "", urlStr);
             const targetUrl = new URL(urlStr, location.origin);
-            lastNavPathname = targetUrl.pathname;
+            lastNavUrl = targetUrl.pathname + targetUrl.search;
             if (targetUrl.hash) {
                 const targetEl = document.querySelector(targetUrl.hash);
                 if (targetEl) targetEl.scrollIntoView({ behavior: "instant" });
@@ -5261,7 +5261,7 @@ const initNavSim = (c) => {
         if (location.protocol === "file:") return;
         if (e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
         const a = e.target.closest && e.target.closest("a[href]");
-        if (!a || a.target === "_blank") return;
+        if (!a || a.target === "_blank" || a.hasAttribute("download")) return;
         const raw = a.getAttribute("href");
         if (!raw || raw.startsWith("#") || raw.startsWith("mailto:") || raw.startsWith("tel:") || raw.startsWith("javascript:")) return;
         const u = new URL(raw, location.href);
@@ -5270,10 +5270,11 @@ const initNavSim = (c) => {
         loadPage(u.href, true);
     });
 
-    let lastNavPathname = location.pathname;
+    let lastNavUrl = location.pathname + location.search;
     window.addEventListener("popstate", () => {
-        if (location.pathname !== lastNavPathname) {
-            lastNavPathname = location.pathname;
+        const nextUrl = location.pathname + location.search;
+        if (nextUrl !== lastNavUrl) {
+            lastNavUrl = nextUrl;
             loadPage(location.href, false);
         }
     });

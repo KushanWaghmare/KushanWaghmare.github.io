@@ -2712,7 +2712,8 @@
         }
 
         if (isProjectPage && typeof location !== "undefined" && location.search) {
-            const pId = new URLSearchParams(location.search).get("p");
+            const sp = new URLSearchParams(location.search);
+            const pId = sp.get("p") || sp.get("id");
             if (pId && dims[currentDimIndex] && dims[currentDimIndex].sims) {
                 const sIdx = dims[currentDimIndex].sims.findIndex((s) => s.id === pId || pId.includes(s.id) || s.id.includes(pId));
                 if (sIdx !== -1) {

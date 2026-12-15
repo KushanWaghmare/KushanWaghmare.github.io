@@ -5,14 +5,14 @@ const r = String.raw;
 const SITE = {
     domains: {
         math: {
-            name: "Mathematics", short: "Math", file: "math.html",
+            name: "Mathematics", short: "Math", file: "/math",
             label: "Mathematics · Topological & geometric models",
             blurb: "Topology, differential geometry and analysis: the surfaces and spectra behind the models on the rest of this site.",
             eq: r`z_1^5 + z_2^5 = 1,\qquad z_1, z_2 \in \mathbb C`,
             tag: "Fermat curve z₁⁵ + z₂⁵ = 1 · cross-section of the quintic Calabi–Yau threefold · click: next n",
         },
         physics: {
-            name: "Physics", short: "Physics", file: "physics.html",
+            name: "Physics", short: "Physics", file: "/physics",
             label: "Physics · Mechanics & quantum dynamics",
             blurb: "Classical and quantum mechanics as computation: symplectic integrators, gravitating systems and wave equations.",
             eq: r`\begin{aligned} ds^2 &= -\left(1 - \frac{2Mr}{\rho^2}\right)dt^2 - \frac{4M\,a\,r\,\sin^2\theta}{\rho^2}\,dt\,d\phi \\ &\quad + \frac{\rho^2}{\Delta}dr^2 + \rho^2 d\theta^2 + \frac{\Sigma\sin^2\theta}{\rho^2}d\phi^2 \end{aligned}`,
@@ -20,21 +20,21 @@ const SITE = {
             tag: "Kerr null geodesics (a = 0.95) · Boyer–Lindquist RK4 ray tracer · Novikov–Thorne thin disc · cursor tilts inclination",
         },
         datascience: {
-            name: "Data Science", short: "Data", file: "datascience.html",
+            name: "Data Science", short: "Data", file: "/datascience",
             label: "Data Science · Statistical learning & analytics",
             blurb: "Statistical learning, agent-based modelling and non-convex optimisation: emergent collective behaviour, opinion dynamics, and complex stochastic systems.",
             eq: r`d\mathbf x = \Big[\mathbf f(\mathbf x, t) - g(t)^2\,\nabla_{\mathbf x}\log p_t(\mathbf x)\Big]dt + g(t)\,d\bar{\mathbf w}`,
             tag: "Reverse-time SDE · closed-form Gaussian-mixture score · 65k GPU particles · click re-noises · press 'M' to toggle ODE",
         },
         quant: {
-            name: "Quant Finance", short: "Quant", file: "quant.html",
+            name: "Quant Finance", short: "Quant", file: "/quant",
             label: "Quantitative Finance · Stochastic models",
             blurb: "Stochastic calculus applied to markets: derivative pricing, the Greeks and mean-reversion strategies.",
             eq: r`C = S_1 N(d_1) - S_2 N(d_2),\qquad \sigma^2 = \sigma_1^2 + \sigma_2^2 - 2\rho\sigma_1\sigma_2`,
             tag: "Exchange option on two assets · bivariate binomial lattice 3-D crystal · Margrabe exact closed form · click doubles steps · move pointer sets ρ",
         },
         cs: {
-            name: "Computer Science", short: "CS", file: "cs.html",
+            name: "Computer Science", short: "CS", file: "/cs",
             label: "Computer Science · Systems, compilers & quantum computing",
             blurb: "Compilers, machine architecture and quantum state evolution — from grammars, SSA form and TTL gates to Grover search and Shor period finding.",
             eq: r`|\psi_{k+1}\rangle = (2|\psi\rangle\langle\psi| - \hat I)\,\hat O\,|\psi_k\rangle,\qquad \hat O = \hat I - 2|\omega\rangle\langle\omega|`,

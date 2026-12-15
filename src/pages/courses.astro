@@ -1,74 +1,14 @@
 ---
-import Header from "../components/Header.astro";
-import "../styles/style.css";
+import BaseLayout from "../layouts/BaseLayout.astro";
 ---
-<!doctype html>
-<html lang="en-GB" data-domain="courses" data-page="courses" data-theme="dark" data-font="space">
-<head>
-    <meta charset="utf-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
-    <title>Academic Coursework & Curricula · Kushan Waghmare</title>
-    <meta name="description" content="Academic coursework and curricula at IIT Madras, Vidya Bharati Mahavidyalaya, and advanced specialisations in quantitative finance and computer systems." />
-    <meta name="author" content="Kushan Waghmare" />
-    <meta name="theme-color" content="#05070e" />
-    <link rel="canonical" href="https://kushanwaghmare.github.io/courses.html" />
-    <meta property="og:title" content="Academic Coursework & Curricula · Kushan Waghmare" />
-    <meta property="og:description" content="Academic coursework and curricula at IIT Madras, Vidya Bharati Mahavidyalaya, and advanced specialisations in quantitative finance and computer systems." />
-    <meta property="og:type" content="website" />
-    <meta property="og:url" content="https://kushanwaghmare.github.io/courses.html" />
-    <meta name="twitter:card" content="summary" />
-    <meta name="twitter:title" content="Academic Coursework & Curricula · Kushan Waghmare" />
-    <meta name="twitter:description" content="Academic coursework and curricula at IIT Madras, Vidya Bharati Mahavidyalaya, and advanced specialisations in quantitative finance and computer systems." />
-    <script type="application/ld+json">{"@context":"https://schema.org","@type":"Person","name":"Kushan Waghmare","url":"https://kushanwaghmare.github.io","email":"mailto:kushanwaghmare@gmail.com","sameAs":["https://github.com/KushanWaghmare","https://orcid.org/0009-0002-1842-8921"],"affiliation":[{"@type":"CollegeOrUniversity","name":"Indian Institute of Technology Madras"},{"@type":"CollegeOrUniversity","name":"Vidya Bharati Mahavidyalaya"}]}</script>
-    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
-    <script is:inline>try{document.documentElement.dataset.theme="dark";localStorage.setItem("theme","dark");const q=new URLSearchParams(location.search);const f=q.get("font")||localStorage.getItem("kw_font")||"space";document.documentElement.dataset.font=f;if(q.get("font"))localStorage.setItem("kw_font",f);const ly=q.get("layout")||localStorage.getItem("kw-layout");document.documentElement.dataset.layout=(ly!=="classic"&&window.innerWidth>=1100)?"callout":"classic";}catch(e){document.documentElement.dataset.theme="dark";document.documentElement.dataset.font="space";document.documentElement.dataset.layout=window.innerWidth>=1100?"callout":"classic";}</script>
-    <link rel="preconnect" href="https://api.fontshare.com" crossorigin />
-    <link rel="preconnect" href="https://fonts.googleapis.com" />
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500;700&family=Newsreader:ital,opsz,wght@0,6..72,300;0,6..72,400;0,6..72,500;1,6..72,400&family=Space+Grotesk:wght@600;700&display=swap" />
-    <link rel="stylesheet" href="https://api.fontshare.com/v2/css?f[]=general-sans@400,500,600,700&f[]=cabinet-grotesk@700,800&display=swap" />
-        <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css" />
-    <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js"></script>
-    <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/contrib/auto-render.min.js"></script>
-    <script defer src="/shared/data.js?v=82"></script>
-    <!-- Simulations: Mathematical Foundations -->
-    <script defer src="/shared/simulations/math/diffusion-math.js?v=82"></script>
-    <script defer src="/shared/simulations/math/mobius-math.js?v=82"></script>
-    <script defer src="/shared/simulations/math/lattice-math.js?v=82"></script>
-    <!-- Simulations: Quantum & Black Hole Physics -->
-    <script defer src="/shared/simulations/quantum/qsim-math.js?v=82"></script>
-    <script defer src="/shared/simulations/blackhole/blackhole-physics.js?v=82"></script>
-    <!-- Simulations: Slide Registry -->
-    <script defer src="/shared/simulations/canvas2d/slides.js?v=82"></script>
-    <!-- Simulations: Unified Particle Engine (Core Stage) -->
-    <script defer src="/shared/simulations/core/thread-math.js?v=82"></script>
-    <script defer src="/shared/simulations/core/gpu-thread-shaders.js?v=82"></script>
-    <script defer src="/shared/simulations/core/gpu-thread-formations.js?v=82"></script>
-    <script defer src="/shared/simulations/laniakea/LaniakeaFormation.js?v=82"></script>
-    <script defer src="/shared/simulations/math/MathFormations.js?v=82"></script>
-    <script defer src="/shared/simulations/physics/PhysicsFormations.js?v=82"></script>
-    <script defer src="/shared/simulations/datascience/DataScienceFormation.js?v=82"></script>
-    <script defer src="/shared/simulations/quant/QuantCrystalFormation.js?v=82"></script>
-    <script defer src="/shared/simulations/cs/QuantumCSFormation.js?v=82"></script>
-    <script defer src="/shared/simulations/contact/EarthMoonContactFormation.js?v=82"></script>
-    <script defer src="/shared/simulations/core/gpu-thread.js?v=82"></script>
-    <!-- Hyperspace & Spacecraft Overlay Engine -->
-    <script defer src="https://cdn.jsdelivr.net/npm/three@0.149.0/build/three.min.js"></script>
-    <script defer src="https://cdn.jsdelivr.net/npm/three@0.147.0/examples/js/loaders/GLTFLoader.js"></script>
-    <script defer src="https://cdn.jsdelivr.net/npm/three@0.147.0/examples/js/loaders/DRACOLoader.js"></script>
-    <script defer src="/shared/simulations/hyperspace/HyperspaceEngine.js?v=82"></script>
-    <script defer src="/shared/simulations/hyperspace/SpacecraftController.js?v=82"></script>
-    <script defer src="/shared/simulations/hyperspace/HyperspaceAudio.js?v=82"></script>
-    <script defer src="/shared/simulations/hyperspace/HyperspaceJourneyController.js?v=82"></script>
-    <!-- App Controller -->
-    <script defer src="/shared/app.js?v=82"></script>
-
-</head>
-<body>
-    <canvas id="stage-canvas" class="stage-canvas" aria-hidden="true"></canvas>
-    
-    <Header />
-    <main is:raw id="main">
+<BaseLayout
+  title="Academic Coursework & Curricula · Kushan Waghmare"
+  description="Academic coursework and curricula at IIT Madras, Vidya Bharati Mahavidyalaya, and advanced specialisations in quantitative finance and computer systems."
+  canonical="https://kushanwaghmare.github.io/courses/"
+  domain="courses"
+  page="courses"
+>
+<main is:raw id="main">
     <section class="snap-section hero" id="courses-hero" data-domain="courses" data-sim="courses-index:hero" style="--a:var(--rgb-courses)">
         <div class="snap-inner">
             <div class="crumbs" data-hero><a href="/">Home</a> / Coursework</div>
@@ -434,10 +374,9 @@ import "../styles/style.css";
                     <span class="status-badge">GPG Verified</span>
                 </div>
             </div>
-            <div class="kw-footer-bar"><span>© Kushan Waghmare · Figure-8 Three-Body Stage</span><a href="#intro" class="pill kw-back-top">↑ Warp to Top</a></div>
+            <div class="kw-footer-bar"><span>© Kushan Waghmare · Figure-8 Three-Body Stage</span><a href="#courses-hero" class="pill kw-back-top">↑ Warp to Top</a></div>
         </div>
         </div>
         <div class="sim-tag" aria-hidden="true">Academic credentials & transcript verification · institutional syllabi review pipeline</div>
     </section></main>
-</body>
-</html>
+</BaseLayout>
