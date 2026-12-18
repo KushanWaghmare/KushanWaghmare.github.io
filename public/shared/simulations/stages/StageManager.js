@@ -462,8 +462,8 @@
 
     StageManager.prototype._resolveCtor = function (simKey) {
         var ctor = this._registry.get(simKey);
-        if (!ctor && simKey === "hub:domain-math" && typeof root.RiemannZetaStage === "function") {
-            ctor = root.RiemannZetaStage;
+        if (!ctor && simKey === "hub:domain-math" && typeof root.ResearchManifoldStage === "function") {
+            ctor = root.ResearchManifoldStage;
             this._registry.set(simKey, ctor);
         }
         return ctor || null;
@@ -984,11 +984,16 @@
         this.renderer.clear(true, false, false);
         this.renderer.render(this._brightScene, this._quadCam);
 
-        // Pass 4: Half-res separable Gaussian blur (2 iterations for smooth glow)
+        // Pass 4: Half-res separable Gaussian blur (2 default iterations, or stage-tuned multi-scale passes)
         var bw = this._bloomRT1.width;
         var bh = this._bloomRT1.height;
-        for (var i = 0; i < 2; i++) {
-            var stepScale = (i === 0) ? 1.0 : 1.25;
+        var blurPasses = (typeof stage.bloomIterations === "number" && stage.bloomIterations >= 1)
+            ? Math.min(4, Math.round(stage.bloomIterations))
+            : 2;
+        for (var i = 0; i < blurPasses; i++) {
+            var stepScale = (blurPasses > 2)
+                ? (i === 0 ? 1.0 : (i === 1 ? 1.65 : 2.75))
+                : (i === 0 ? 1.0 : 1.25);
             this._blurMat.uniforms.uTex.value = this._bloomRT1.texture;
             this._blurMat.uniforms.uDir.value.set(stepScale / bw, 0.0);
             this.renderer.setRenderTarget(this._bloomRT2);

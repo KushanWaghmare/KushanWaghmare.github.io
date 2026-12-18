@@ -2531,76 +2531,20 @@ const initNavSim = (c) => {
             ctx.lineCap = "round";
 
             if (simKey === "hub:domain-math") {
-                const zr = (typeof window !== "undefined") && window.__ZETA_READOUT__;
-                const p3 = zr && !zr.is3D && zr.proj3D ? zr.proj3D : null;
-                if (p3 && p3.head && p3.head.visible) {
-                    const hx = p3.head.x, hy = p3.head.y;
+                const mr = (typeof window !== "undefined") && window.__MANIFOLD_READOUT__;
+                const lms = mr && mr.proj3D && mr.proj3D.landmarks;
+                if (lms && lms.length) {
                     const bounds = getSectionSafeBounds("hub:domain-math");
                     const placedRects = bounds.hudRect ? [bounds.hudRect] : [];
-                    if (vwA > 0.01) {
-                        for (let i = 0; i < p3.flowVectors.length; i++) {
-                            const fv = p3.flowVectors[i];
-                            const ph = 0.55 + 0.45 * Math.sin(tSec * 2.6 - i * 0.45);
-                            arrow(fv.x0, fv.y0, fv.x1, fv.y1, cyan(0.76 * ph), 1.3);
-                        }
-                        ring(hx, hy, 16 + 3 * Math.sin(tSec * 2.8), cyan(0.68), 1.25);
-                        ticks(hx, hy, 20, 27, 8, tSec * 0.25, cyan(0.55), 1.1);
-                        if (p3.tealAnchor && p3.tealAnchor.visible && bounds.right - bounds.left >= 360) {
-                            drawObservatoryCallout(p3.tealAnchor.x, p3.tealAnchor.y, p3.tealAnchor.x - 36, p3.tealAnchor.y - 36, "ANALYTIC CONTINUATION", "ζ(s) · Re(s) < ½", vwA, "cyan", "left", bounds, placedRects);
-                        }
-                        drawObservatoryCallout(hx, hy, hx + 46, hy - 42, "PHASE ISOLINES", "arg ζ(s) · live tracer", vwA, "cyan", "right", bounds, placedRects);
-                        if (p3.poleAnchor && p3.poleAnchor.visible) {
-                            drawObservatoryCallout(p3.poleAnchor.x, p3.poleAnchor.y, p3.poleAnchor.x + 40, p3.poleAnchor.y + 24, "DIRICHLET SERIES", "Re(s) > 1 convergence", vwA, "cyan", "right", bounds, placedRects);
-                        }
-                    }
-                    if (dwA > 0.01) {
-                        ctx.setLineDash([4, 6]);
-                        ctx.strokeStyle = amber(0.38); ctx.lineWidth = 1.05;
-                        ctx.beginPath();
-                        if (p3.stripLeft.length === 2 && p3.stripLeft[0].visible && p3.stripLeft[1].visible) {
-                            ctx.moveTo(p3.stripLeft[0].x, p3.stripLeft[0].y);
-                            ctx.lineTo(p3.stripLeft[1].x, p3.stripLeft[1].y);
-                        }
-                        if (p3.stripRight.length === 2 && p3.stripRight[0].visible && p3.stripRight[1].visible) {
-                            ctx.moveTo(p3.stripRight[0].x, p3.stripRight[0].y);
-                            ctx.lineTo(p3.stripRight[1].x, p3.stripRight[1].y);
-                        }
-                        ctx.stroke();
-                        ctx.setLineDash([]);
-
-                        if (p3.critLine.length >= 2) {
-                            ctx.strokeStyle = amber(0.78); ctx.lineWidth = 1.75;
-                            ctx.beginPath();
-                            let started = false;
-                            for (let i = 0; i < p3.critLine.length; i++) {
-                                const pt = p3.critLine[i];
-                                if (!pt.visible) continue;
-                                if (!started) { ctx.moveTo(pt.x, pt.y); started = true; }
-                                else ctx.lineTo(pt.x, pt.y);
-                            }
-                            ctx.stroke();
-                        }
-
-                        let zBest = null;
-                        for (let i = 0; i < p3.zeros.length; i++) {
-                            const z = p3.zeros[i];
-                            const pulse = 1 + 0.22 * Math.sin(tSec * 3.0 - i * 0.9);
-                            ring(z.x, z.y, 11 * pulse, amber(0.84 * (z.alpha || 1)), 1.3);
-                            ctx.fillStyle = amber(0.95 * (z.alpha || 1));
-                            ctx.beginPath(); ctx.arc(z.x, z.y, 3.0, 0, TAU); ctx.fill();
-                            if (!zBest || (z.alpha || 1) > (zBest.alpha || 1)) zBest = z;
-                        }
-
-                        const topPt = p3.critLine[p3.critLine.length - 1];
-                        const botLeft = p3.stripLeft[0];
-                        if (topPt && topPt.visible) {
-                            drawObservatoryCallout(topPt.x, topPt.y, topPt.x + 36, Math.max(bounds.top + 22, topPt.y - 26), "CRITICAL LINE", "Re(s) = ½ · Hardy Z(t)", dwA, "amber", "right", bounds, placedRects);
-                        }
-                        if (zBest) {
-                            drawObservatoryCallout(zBest.x, zBest.y, zBest.x + 42, zBest.y + 18, `ZERO FUNNEL · γ = ${zBest.gamma.toFixed(2)}`, "ζ(½ + iγ) = 0", dwA * (zBest.alpha || 1), "amber", "right", bounds, placedRects);
-                        }
-                        if (botLeft && botLeft.visible && bounds.right - bounds.left >= 360) {
-                            drawObservatoryCallout(botLeft.x, botLeft.y, botLeft.x - 36, botLeft.y - 22, "CRITICAL STRIP", "0 < Re(s) < 1", dwA, "amber", "left", bounds, placedRects);
+                    const hiA = Math.max(vwA, dwA);
+                    if (hiA > 0.01) {
+                        for (let i = 0; i < lms.length; i++) {
+                            const lm = lms[i];
+                            const pulse = 1 + 0.18 * Math.sin(tSec * 2.8 - i * 1.1);
+                            ring(lm.x, lm.y, 12 * pulse, cyan(0.68 * hiA), 1.2);
+                            const side = lm.x < (bounds.left + bounds.right) * 0.5 ? "left" : "right";
+                            const dx = side === "left" ? -34 : 34;
+                            drawObservatoryCallout(lm.x, lm.y, lm.x + dx, lm.y - 24, lm.title, lm.sub, hiA, i % 2 === 0 ? "cyan" : "amber", side, bounds, placedRects);
                         }
                     }
                 }
@@ -3226,65 +3170,13 @@ const initNavSim = (c) => {
 
             if (simKey === "hub:domain-physics") {
                 const kr = (typeof window !== "undefined") && window.__KERR_READOUT__;
-                const sc = kr && kr.screenCenter;
-                const kx = (sc && Number.isFinite(sc.x)) ? sc.x : cx;
-                const ky = (sc && Number.isFinite(sc.y)) ? sc.y : cy;
-                const kR = (sc && Number.isFinite(sc.radiusPx)) ? Math.max(R, sc.radiusPx * 1.18) : R * 1.35;
-                const rings = kr && kr.proj3D && kr.proj3D.rings;
-                if (rings) {
-                    ctx.save();
-                    ctx.strokeStyle = `rgba(160, 195, 245, ${(0.11 * alpha).toFixed(3)})`;
-                    ctx.lineWidth = 0.95;
-                    ctx.setLineDash([3, 6]);
-                    [rings.rErgo, rings.r5, rings.r10].forEach((rPts) => {
-                        if (!rPts || rPts.length < 3) return;
-                        ctx.beginPath();
-                        ctx.moveTo(rPts[0].x, rPts[0].y);
-                        for (let i = 1; i < rPts.length; i++) ctx.lineTo(rPts[i].x, rPts[i].y);
-                        ctx.closePath();
-                        ctx.stroke();
-                    });
-                    ctx.setLineDash([]);
-                    ctx.restore();
-                } else {
-                    drawAmbientRings(kx, ky, [kR * 0.42, kR * 0.72, kR * 1.04], ["2M", "5M", "10M"]);
-                }
-                drawAmbientReticle(kx, ky, Math.max(11, kR * 0.085));
                 if (kr && kr.proj3D && kr.proj3D.landmarks) {
                     drawProximityLandmarks("hub:domain-physics", kr.proj3D.landmarks, curScreen, alpha, getSectionSafeBounds("hub:domain-physics"), dtS);
                 }
             } else if (simKey === "hub:domain-math") {
-                const zr = (typeof window !== "undefined") && window.__ZETA_READOUT__;
-                const p3 = zr && !zr.is3D && zr.proj3D ? zr.proj3D : null;
-                if (p3 && p3.head && p3.head.visible) {
-                    ctx.save();
-                    ctx.strokeStyle = `rgba(160, 195, 245, ${(0.14 * alpha).toFixed(3)})`;
-                    ctx.lineWidth = 1;
-                    ctx.setLineDash([3, 6]);
-                    ctx.beginPath();
-                    if (p3.stripLeft.length === 2 && p3.stripLeft[0].visible && p3.stripLeft[1].visible) {
-                        ctx.moveTo(p3.stripLeft[0].x, p3.stripLeft[0].y);
-                        ctx.lineTo(p3.stripLeft[1].x, p3.stripLeft[1].y);
-                    }
-                    if (p3.stripRight.length === 2 && p3.stripRight[0].visible && p3.stripRight[1].visible) {
-                        ctx.moveTo(p3.stripRight[0].x, p3.stripRight[0].y);
-                        ctx.lineTo(p3.stripRight[1].x, p3.stripRight[1].y);
-                    }
-                    ctx.stroke();
-                    ctx.setLineDash([]);
-                    ctx.restore();
-
-                    drawAmbientReticle(p3.head.x, p3.head.y, 13 * kScale);
-                    const items = [{ key: "critHead", title: "CRITICAL LINE", sub: "Re(s) = ½ · live tracer", x: p3.head.x, y: p3.head.y, always: true }];
-                    if (p3.tealAnchor && p3.tealAnchor.visible) items.push({ key: "teal", title: "ANALYTIC CONTINUATION", sub: "Re(s) < ½ · phase valleys", x: p3.tealAnchor.x, y: p3.tealAnchor.y });
-                    if (p3.poleAnchor && p3.poleAnchor.visible) items.push({ key: "pole", title: "DIRICHLET RIDGE", sub: "Re(s) > ½ · convergence", x: p3.poleAnchor.x, y: p3.poleAnchor.y });
-                    if (p3.zeros) {
-                        for (let i = 0; i < p3.zeros.length; i++) {
-                            const z = p3.zeros[i];
-                            items.push({ key: `z_${Math.round(z.gamma * 10)}`, title: `ZERO FUNNEL · γ = ${z.gamma.toFixed(2)}`, sub: "ζ(½ + iγ) = 0", x: z.x, y: z.y });
-                        }
-                    }
-                    drawProximityLandmarks("hub:domain-math", items, curScreen, alpha, getSectionSafeBounds("hub:domain-math"), dtS);
+                const mr = (typeof window !== "undefined") && window.__MANIFOLD_READOUT__;
+                if (mr && mr.proj3D && mr.proj3D.landmarks && mr.proj3D.landmarks.length) {
+                    drawProximityLandmarks("hub:domain-math", mr.proj3D.landmarks, curScreen, alpha, getSectionSafeBounds("hub:domain-math"), dtS);
                 }
             } else if (simKey === "hub:domain-datascience") {
                 const ds = (typeof window !== "undefined") && window.__DS_READOUT__;
@@ -3396,8 +3288,8 @@ const initNavSim = (c) => {
 
             const hit = (r) => { for (const q of rects) if (!(r.x + r.w < q.x || r.x > q.x + q.w || r.y + r.h < q.y || r.y > q.y + q.h)) return true; return false; };
 
-            // ---- Laniakea Cluster & Void Labels + Local Group Reticle (only drawn when Laniakea intro is visible)
-            if (laniakeaAlpha > 0.01 && M && M.ready && M.projectUV) {
+            // ---- Laniakea Cluster & Void Labels + Local Group Reticle (only drawn when Laniakea intro is active)
+            if (laniakeaAlpha > 0.01 && (!st.simKey || st.simKey === "hub:intro") && !window.__CUSTOM_STAGE_ACTIVE__ && M && M.ready && M.projectUV) {
                 const curRaw = M.cursor && M.cursor.active ? M.cursor : null, cur = curRaw ? { x: curRaw.x - ox, y: curRaw.y - oy } : null;
                 const fmt = (x, d) => (x >= 0 ? "+" : "−") + Math.abs(x).toFixed(d);
                 const modeNow = M.mode || 0;
@@ -3746,19 +3638,19 @@ const initNavSim = (c) => {
             legend: `<div class="kw-eq-legend"><span><i class="kw-leg-dot kw-leg-cyan"></i>Peculiar flow v_p(r)</span><span><i class="kw-leg-dot kw-leg-amber"></i>Overdensity δ_m(r′)</span></div>`
         },
         "hub:domain-math": {
-            kicker: "03 // RIEMANN ZETA",
-            chip1: `<i>ζ</i>(<i>s</i>) = Σ <i>n</i><sup>−<i>s</i></sup>`,
-            chip1Tex: `\\zeta(s) = \\sum_{n=1}^{\\infty} n^{-s}`,
-            chip1Title: "Riemann zeta analytic continuation & phase isolines",
+            kicker: "03 // CALABI–YAU",
+            chip1: `<i>z</i><sub>1</sub><sup>5</sup> + <i>z</i><sub>2</sub><sup>5</sup> = 1`,
+            chip1Tex: `z_1^5 + z_2^5 = 1`,
+            chip1Title: "Quintic Calabi–Yau algebraic slice",
             op: ` ,   `,
             opTex: `,\\quad`,
-            chip2: `Re(<i>s</i>) = ½`,
-            chip2Tex: `\\operatorname{Re}(s) = \\tfrac{1}{2}`,
-            chip2Title: "Critical line & non-trivial zero wells",
+            chip2: `<i>S</i><sup>3</sup> → <i>S</i><sup>2</sup>`,
+            chip2Tex: `\\pi: S^3 \\to S^2`,
+            chip2Title: "4D Hopf fibration stereographic projection",
             tail: ``,
             tailTex: ``,
-            readout: `w(t) = ζ(½ + it) · t = 4.00 · Z(t) = —`,
-            legend: `<div class="kw-eq-legend"><span><i class="kw-leg-dot kw-leg-cyan"></i>Phase flow · Re(s) &lt; ½</span><span><i class="kw-leg-dot kw-leg-amber"></i>Critical line · Zeros</span></div>`
+            readout: `χ = −10 · genus g = 6 · 4D phase θ₄ = 0.0°`,
+            legend: `<div class="kw-eq-legend"><span><i class="kw-leg-dot" style="background:#f47280"></i>Hopf geodesic fibres</span><span><i class="kw-leg-dot kw-leg-cyan"></i>Calabi–Yau curvature</span></div>`
         },
         "hub:domain-physics": {
             kicker: "02 // KERR SPACETIME",
@@ -3917,8 +3809,8 @@ const initNavSim = (c) => {
             const isDsSim = simKey === "hub:domain-datascience" || simKey === "domain:datascience:0";
             const TOP_ACTIONS_BY_SIM = {
                 "hub:intro": `<button type="button" class="kw-eq-mode-pill" title="Toggle cosmological cartography overlay">Cartography ⇄</button><button type="button" class="kw-eq-shape-pill" title="Cycle supercluster basin focus">Local Group ↻</button>`,
-                "hub:domain-physics": `<button type="button" class="kw-eq-mode-pill" title="Toggle observer inclination angle">Oblique 17° ⇄</button><button type="button" class="kw-eq-shape-pill" title="Toggle Extremal Kerr / Schwarzschild">Extremal Kerr ↻</button>`,
-                "hub:domain-math": `<button type="button" class="kw-eq-mode-pill" title="Toggle critical-line scan velocity">Scan 1.0× ⇄</button><button type="button" class="kw-eq-shape-pill" title="Jump to next non-trivial Riemann zero">Zero γ₁ ↻</button>`,
+                "hub:domain-physics": `<button type="button" class="kw-eq-mode-pill" title="Toggle observer inclination angle">Oblique 10.5° ⇄</button><button type="button" class="kw-eq-shape-pill" title="Toggle Extremal Kerr / Schwarzschild">Extremal Kerr ↻</button>`,
+                "hub:domain-math": `<button type="button" class="kw-eq-mode-pill" title="Toggle Glass / Pure Lattice mode">Glass ⇄</button><button type="button" class="kw-eq-shape-pill" title="Cycle active research domain">Mathematics ↻</button>`,
                 "hub:domain-datascience": `<button type="button" class="kw-eq-mode-pill" title="Toggle Stochastic VP-SDE / Deterministic PF-ODE">VP-SDE ⇄</button><button type="button" class="kw-eq-shape-pill" title="Click to cycle target manifold">Spiral Galaxy ↻</button>`,
                 "domain:datascience:0": `<button type="button" class="kw-eq-mode-pill" title="Toggle Stochastic VP-SDE / Deterministic PF-ODE">VP-SDE ⇄</button><button type="button" class="kw-eq-shape-pill" title="Click to cycle target manifold">Spiral Galaxy ↻</button>`,
                 "hub:contact": `<button type="button" class="kw-eq-mode-pill" title="Toggle orbital angular velocity">Sidereal ⇄</button><button type="button" class="kw-eq-shape-pill" title="Toggle solar illumination angle">Terminator ↻</button>`
@@ -4020,6 +3912,7 @@ const initNavSim = (c) => {
                             ? window.STAGE_MANAGER.getActiveStage() : null;
                         if (!stg) return;
                         if (simKey === "hub:domain-physics" && typeof stg.toggleInclination === "function") stg.toggleInclination();
+                        else if (simKey === "hub:domain-math" && typeof stg.toggleVisualMode === "function") stg.toggleVisualMode();
                         else if (simKey === "hub:domain-math" && typeof stg.toggleScanSpeed === "function") stg.toggleScanSpeed();
                         else if (simKey === "hub:contact" && typeof stg.toggleOrbitRate === "function") stg.toggleOrbitRate();
                         return;
@@ -4176,42 +4069,43 @@ const initNavSim = (c) => {
                 }
 
                 if (D.dataset.domain === "math" || activeSim === "hub:domain-math") {
-                    const ext = window.__ZETA_READOUT__;
+                    const ext = window.__MANIFOLD_READOUT__;
                     const stg = stgMgr && typeof stgMgr.getActiveStage === "function" ? stgMgr.getActiveStage() : null;
-                    const data = ext || (stg && typeof stg.getReadout === "function" ? stg.getReadout() : stg);
-                    if (onOpenStage && data && data.cursorProbe && data.cursorProbe.active) {
-                        const cp = data.cursorProbe;
-                        setReadout("hub:domain-math", `s = ${cp.sigma.toFixed(2)} + ${cp.t.toFixed(2)}i · |ζ(s)| = ${cp.mag.toFixed(2)} · arg ${cp.argDeg.toFixed(0)}°`);
-                        setHudProgress("hub:domain-math", Math.max(8, Math.min(100, (Math.log(1 + cp.mag) / 2.2) * 100)));
-                    } else if (data && typeof data.trailHeadT === "number" && Number.isFinite(data.trailHeadT)) {
-                        const tVal = data.trailHeadT;
-                        const zVal = typeof data.Z === "number" ? data.Z : (typeof data._prevHeadZ === "number" ? data._prevHeadZ : null);
-                        const hp = data.headPos || data._headPos || (typeof data.re === "number" ? { re: data.re, im: data.im } : null);
-                        const zeroT = typeof data.lastZero === "number" ? data.lastZero : (typeof data.lastDetectedZero === "number" ? data.lastDetectedZero : null);
-                        let txt = `ζ(½ + ${tVal.toFixed(2)}i)`;
-                        if (hp && Number.isFinite(hp.re) && Number.isFinite(hp.im)) {
-                            const imSign = hp.im >= 0 ? "+" : "−";
-                            txt += ` = ${hp.re.toFixed(2)}${imSign}${Math.abs(hp.im).toFixed(2)}i`;
+                    const data = ext || (stg && typeof stg.getReadout === "function" ? stg.getReadout() : null);
+                    if (data && data.domainKey) {
+                        const hudEl = document.querySelector('.kw-eq-hud[data-sim="hub:domain-math"]');
+                        if (hudEl && hudEl.dataset.activeDomain !== data.domainKey) {
+                            hudEl.dataset.activeDomain = data.domainKey;
+                            const kickerEl = hudEl.querySelector(".kw-eq-kicker");
+                            const c1 = hudEl.querySelector('.kw-eq-chip[data-mode="2"]');
+                            const opEl = hudEl.querySelector(".kw-eq-op");
+                            const c2 = hudEl.querySelector('.kw-eq-chip[data-mode="1"]');
+                            const legEl = hudEl.querySelector(".kw-eq-legend");
+                            const dotEl = hudEl.querySelector(".kw-eq-live-dot");
+                            if (kickerEl && data.kicker) kickerEl.textContent = data.kicker;
+                            if (dotEl && data.accentHex) dotEl.style.background = data.accentHex;
+                            const renderChip = (el, html, tex, title) => {
+                                if (!el) return;
+                                if (title) { el.title = title; el.setAttribute("aria-label", title); }
+                                if (tex && window.katex && typeof window.katex.renderToString === "function") {
+                                    try {
+                                        el.innerHTML = window.katex.renderToString(tex, { throwOnError: false, displayMode: false, strict: false });
+                                        el.dataset.tex = tex;
+                                        el.dataset.katexDone = "1";
+                                        return;
+                                    } catch (_) {}
+                                }
+                                if (html) el.innerHTML = html;
+                            };
+                            renderChip(c1, data.chip1, data.chip1Tex, data.chip1Title);
+                            renderChip(opEl, data.op, data.opTex, null);
+                            renderChip(c2, data.chip2, data.chip2Tex, data.chip2Title);
+                            if (legEl && data.legend) legEl.outerHTML = data.legend;
                         }
-                        if (zVal !== null && Number.isFinite(zVal)) {
-                            txt += ` · Z = ${zVal >= 0 ? "+" : "−"}${Math.abs(zVal).toFixed(2)}`;
-                        }
-                        if (zeroT !== null && Number.isFinite(zeroT)) {
-                            txt += ` · t₀ ${zeroT.toFixed(2)}`;
-                        }
-                        setReadout("hub:domain-math", txt);
-                        const ZEROS = [14.1347, 21.0220, 25.0109, 30.4249, 32.9351, 37.5862, 40.9187, 43.3271];
-                        let prevZ = 4.0, nextZ = 14.1347;
-                        for (let zi = 0; zi < ZEROS.length; zi++) {
-                            if (tVal < ZEROS[zi]) { nextZ = ZEROS[zi]; break; }
-                            prevZ = ZEROS[zi];
-                            if (zi === ZEROS.length - 1) nextZ = prevZ + 6.0;
-                        }
-                        setHudProgress("hub:domain-math", ((tVal - prevZ) / Math.max(0.5, nextZ - prevZ)) * 100);
-                    }
-                    if (data) {
-                        if (data.scanLabel) setHudPill("hub:domain-math", ".kw-eq-mode-pill", `${data.scanLabel} ⇄`);
-                        if (data.zeroPillLabel) setHudPill("hub:domain-math", ".kw-eq-shape-pill", `${data.zeroPillLabel} ↻`);
+                        if (data.readout) setReadout("hub:domain-math", data.readout);
+                        if (typeof data.progressPct === "number") setHudProgress("hub:domain-math", data.progressPct);
+                        if (data.modeLabel) setHudPill("hub:domain-math", ".kw-eq-mode-pill", `${data.modeLabel} ⇄`);
+                        if (data.shapeLabel) setHudPill("hub:domain-math", ".kw-eq-shape-pill", `${data.shapeLabel} ↻`);
                     }
                 }
 
@@ -4648,6 +4542,9 @@ const initNavSim = (c) => {
         };
 
         const laniakeaVisibility = () => {
+            if (D.dataset.page !== "hub" || (D.dataset.domain && D.dataset.domain !== "hub")) {
+                return 0;
+            }
             if (window.__CUSTOM_STAGE_ACTIVE__ || (window.STAGE_MANAGER && typeof window.STAGE_MANAGER.isCustomStageActive === "function" && window.STAGE_MANAGER.isCustomStageActive())) {
                 return 0;
             }

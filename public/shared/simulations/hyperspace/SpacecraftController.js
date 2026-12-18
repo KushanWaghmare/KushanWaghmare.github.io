@@ -162,6 +162,9 @@
     this._extraRoll = 0;
     this._extraPitch = 0;
     this._buffetRoll = 0;
+    this._barrelRollTime = -1;
+    this._barrelRollDur = 0.85;
+    this._barrelRollAngle = 0;
     this._tmpVec = new THREE.Vector3();
     this._tmpColor = new THREE.Color();
     this._dockPos = new THREE.Vector3();
@@ -203,8 +206,8 @@
     }
     mat._kwFresnelApplied = true;
     if (mat.emissive && mat.emissive.r === 0 && mat.emissive.g === 0 && mat.emissive.b === 0) {
-      mat.emissive.setHex(0x16243a);
-      mat.emissiveIntensity = 0.35;
+      mat.emissive.setHex(0x1b2d4a);
+      mat.emissiveIntensity = 0.45;
     }
     var prevCompile = mat.onBeforeCompile;
     mat.onBeforeCompile = function (shader, renderer) {
@@ -216,9 +219,9 @@
             '{',
             '  vec3 _kwN = normalize(vNormal);',
             '  vec3 _kwV = normalize(vViewPosition);',
-            '  float _kwRim = pow(1.0 - abs(dot(_kwN, _kwV)), 2.5);',
-            '  float _kwEdge = smoothstep(0.66, 0.96, _kwRim);',
-            '  gl_FragColor.rgb += vec3(0.88, 0.95, 1.0) * (_kwRim * 0.68) + vec3(0.32, 0.80, 1.0) * (_kwEdge * 0.30);',
+            '  float _kwRim = pow(1.0 - abs(dot(_kwN, _kwV)), 2.35);',
+            '  float _kwEdge = smoothstep(0.62, 0.95, _kwRim);',
+            '  gl_FragColor.rgb += vec3(0.90, 0.96, 1.0) * (_kwRim * 0.86) + vec3(0.36, 0.84, 1.0) * (_kwEdge * 0.42);',
             '}',
             '#include <dithering_fragment>'
           ].join('\n')
@@ -235,31 +238,18 @@
     var THREE = global.THREE;
     var root = this.attitudeGroup;
 
-    var nozzleCowlMat = this._trackMat(new THREE.MeshStandardMaterial({
-      color: 0x0f172a,
-      metalness: 0.88,
-      roughness: 0.28
-    }));
-    this._applyFresnelRim(nozzleCowlMat);
-
-    // Twin recessed ion thruster nozzles + additive plumes
-    var cowlGeo = this._trackGeo(new THREE.CylinderGeometry(0.115, 0.135, 0.22, 16, 1, true));
-    cowlGeo.rotateX(Math.PI / 2);
-
-    var throatGeo = this._trackGeo(new THREE.CircleGeometry(0.095, 16));
+    // Twin recessed ion thruster throats + additive plumes tucked cleanly into the GLB rear engine bay
+    var throatGeo = this._trackGeo(new THREE.CircleGeometry(0.055, 16));
     throatGeo.rotateY(Math.PI); // face aft (-Z)
 
-    var outerPlumeGeo = this._trackGeo(buildPlumeConeGeometry(0.115));
-    var innerPlumeGeo = this._trackGeo(buildPlumeConeGeometry(0.058));
+    var outerPlumeGeo = this._trackGeo(buildPlumeConeGeometry(0.068));
+    var innerPlumeGeo = this._trackGeo(buildPlumeConeGeometry(0.036));
     var outerPlumeMat = this._trackMat(createPlumeMaterial(this._uniforms, false));
     var innerPlumeMat = this._trackMat(createPlumeMaterial(this._uniforms, true));
 
-    var nozzleOffsets = [-0.20, 0.20];
+    var nozzleOffsets = [-0.11, 0.11];
     for (var i = 0; i < nozzleOffsets.length; i++) {
       var nx = nozzleOffsets[i];
-      var cowl = new THREE.Mesh(cowlGeo, nozzleCowlMat);
-      cowl.position.set(nx, -0.015, -0.96);
-      root.add(cowl);
 
       var throatMat = this._trackMat(new THREE.MeshBasicMaterial({
         color: 0x38bdf8,
@@ -269,17 +259,17 @@
         depthWrite: false
       }));
       var throat = new THREE.Mesh(throatGeo, throatMat);
-      throat.position.set(nx, -0.015, -1.03);
+      throat.position.set(nx, -0.01, -0.96);
       root.add(throat);
       this._nozzleCores.push(throatMat);
 
       var outerPlume = new THREE.Mesh(outerPlumeGeo, outerPlumeMat);
-      outerPlume.position.set(nx, -0.015, -1.03);
+      outerPlume.position.set(nx, -0.01, -0.96);
       outerPlume.frustumCulled = false;
       root.add(outerPlume);
 
       var innerPlume = new THREE.Mesh(innerPlumeGeo, innerPlumeMat);
-      innerPlume.position.set(nx, -0.015, -1.03);
+      innerPlume.position.set(nx, -0.01, -0.96);
       innerPlume.frustumCulled = false;
       root.add(innerPlume);
 
@@ -392,7 +382,13 @@
     this.attitudeGroup.rotation.order = 'ZXY';
     this.attitudeGroup.rotation.x = this._extraPitch + this._bankPitch;
     this.attitudeGroup.rotation.y = 0;
-    this.attitudeGroup.rotation.z = this._extraRoll + this._bankRoll + this._buffetRoll;
+    this.attitudeGroup.rotation.z = this._extraRoll + this._bankRoll + this._buffetRoll + this._barrelRollAngle;
+  };
+
+  SpacecraftController.prototype.triggerBarrelRoll = function () {
+    if (this._disposed) return;
+    if (this._barrelRollTime >= 0 && this._barrelRollTime < this._barrelRollDur * 0.7) return;
+    this._barrelRollTime = 0;
   };
 
   SpacecraftController.prototype._syncVelocityHint = function (velocity) {
@@ -437,128 +433,59 @@
     this._syncVelocityHint(velocity);
   };
 
-  SpacecraftController.prototype.getEntryDockingPose = function (sectionId, time) {
-    var sec = normalizeSectionId(sectionId);
-    var t = Number(time) || 0;
-    var px, py, pz, vx, vy, vz, roll;
-    var hasExplicitLookAt = false;
+  SpacecraftController.prototype.setScale = function (scale) {
+    if (this._disposed || !this.group) return;
+    var s = Number(scale);
+    if (!Number.isFinite(s) || s <= 0) s = 1.0;
+    this.group.scale.setScalar(s);
+  };
 
-    if (sec === 'laniakea') {
-      // 0 Laniakea: cruising in the upper-right outer basin corridor, clear of hero text & buttons
-      var wl = 0.20;
-      px = 6.2 + 3.0 * Math.cos(wl * t);
-      py = 3.1 + 1.15 * Math.sin(2.0 * wl * t + 0.4);
-      pz = -21.5 + 3.4 * Math.sin(wl * t);
-      vx = -3.0 * wl * Math.sin(wl * t);
-      vy = 1.15 * 2.0 * wl * Math.cos(2.0 * wl * t + 0.4);
-      vz = 3.4 * wl * Math.cos(wl * t);
-      roll = -0.24 * Math.cos(wl * t);
-    } else if (sec === 'math') {
-      // 1 Math: conformal field-aligned glide in the open lower-right corridor
-      var wm = 0.24;
-      px = 3.6 + 3.2 * Math.sin(wm * t);
-      py = -7.2 + 0.9 * Math.sin(2.0 * wm * t + 0.5);
-      pz = -22.0 + 2.0 * Math.cos(wm * t);
-      vx = 3.2 * wm * Math.cos(wm * t);
-      vy = 0.9 * 2.0 * wm * Math.cos(2.0 * wm * t + 0.5);
-      vz = -2.0 * wm * Math.sin(wm * t);
-      var dx = px - 3.6;
-      var dy = py;
-      var tx = dx * dx - dy * dy;
-      var ty = 2.0 * dx * dy;
-      if (tx * vx + ty * vy < 0) {
-        tx = -tx;
-        ty = -ty;
+  SpacecraftController.prototype.getEntryDockingPose = function (sectionId, time) {
+    var t = Number(time) || 0;
+    var vw = typeof window !== 'undefined' ? Math.max(1, window.innerWidth || 1280) : 1280;
+    var vh = typeof window !== 'undefined' ? Math.max(1, window.innerHeight || 720) : 720;
+
+    // Anchor to the top-left .nav .brand slot so the spacecraft docks cleanly in the header
+    var cx = 68;
+    var cy = 30;
+    if (typeof document !== 'undefined' && typeof document.querySelector === 'function') {
+      var brandEl = document.querySelector('.nav .brand');
+      if (brandEl && typeof brandEl.getBoundingClientRect === 'function') {
+        var r = brandEl.getBoundingClientRect();
+        if (r && r.width > 4 && r.height > 4) {
+          cx = r.left + r.width * 0.5;
+          cy = r.top + r.height * 0.5;
+        }
       }
-      var tz = vz * 0.35;
-      var tLen = Math.hypot(tx, ty, tz) || 1.0;
-      this._dockLookAt.set(
-        px + (tx / tLen) * 6.0,
-        py + (ty / tLen) * 6.0,
-        pz + (tz / tLen) * 6.0
-      );
-      hasExplicitLookAt = true;
-      var fieldAngle = Math.atan2(ty, tx);
-      roll = -0.10 * Math.sin(wm * t) + 0.16 * Math.sin(fieldAngle);
-    } else if (sec === 'physics') {
-      // 2 Physics: 15-deg inclined Keplerian elliptical orbit around the right-shifted black hole
-      var wp = 0.28;
-      var theta = wp * t + 0.22 * Math.sin(wp * t);
-      var dTheta = wp * (1.0 + 0.22 * Math.cos(wp * t));
-      var a = 5.6;
-      var b = 4.8;
-      var inc = 0.2617993877991494; // 15 deg
-      var sinInc = Math.sin(inc);
-      var cosInc = Math.cos(inc);
-      px = 4.2 + a * Math.cos(theta);
-      py = b * Math.sin(theta) * sinInc + 0.6 * Math.cos(2.0 * theta);
-      pz = -22.0 + b * Math.sin(theta) * cosInc;
-      vx = (-a * Math.sin(theta)) * dTheta;
-      vy = (b * Math.cos(theta) * sinInc - 1.2 * Math.sin(2.0 * theta)) * dTheta;
-      vz = (b * Math.cos(theta) * cosInc) * dTheta;
-      roll = 0.32 * (1.0 + 0.25 * Math.cos(wp * t));
-    } else if (sec === 'datascience') {
-      // 3 Data Science: slow linear drift through the cluster manifold
-      var wd = 0.08;
-      px = 9.0 * Math.sin(wd * t);
-      py = 1.8 * Math.cos(0.7 * wd * t) + 0.5 * Math.sin(0.5 * wd * t);
-      pz = -22.0 + 2.8 * Math.sin(1.2 * wd * t);
-      vx = 9.0 * wd * Math.cos(wd * t);
-      vy = -1.8 * 0.7 * wd * Math.sin(0.7 * wd * t) + 0.5 * 0.5 * wd * Math.cos(0.5 * wd * t);
-      vz = 2.8 * 1.2 * wd * Math.cos(1.2 * wd * t);
-      roll = -0.08 * Math.sin(wd * t);
-    } else if (sec === 'quant') {
-      // 4 Quant Finance: tangential crest glide across the volatility surface
-      var wq = 0.22;
-      px = 9.5 * Math.cos(wq * t);
-      py = -1.2 + 1.2 * Math.sin(2.0 * wq * t) + 1.1 * Math.sin(0.7 * wq * t);
-      pz = -22.0 + 4.0 * Math.sin(wq * t);
-      vx = -9.5 * wq * Math.sin(wq * t);
-      vy = 1.2 * 2.0 * wq * Math.cos(2.0 * wq * t) + 1.1 * 0.7 * wq * Math.cos(0.7 * wq * t);
-      vz = 4.0 * wq * Math.cos(wq * t);
-      roll = 0.24 * Math.cos(wq * t);
-    } else if (sec === 'cs') {
-      // 5 CS: outer perimeter patrol around the graph topology
-      var wc = 0.20;
-      var rad = 9.6 + 0.75 * Math.cos(3.0 * wc * t);
-      var dRad = -0.75 * 3.0 * wc * Math.sin(3.0 * wc * t);
-      var cosW = Math.cos(wc * t);
-      var sinW = Math.sin(wc * t);
-      px = rad * cosW;
-      py = 2.2 * Math.sin(2.0 * wc * t);
-      pz = -22.0 + 5.0 * sinW;
-      vx = dRad * cosW - rad * wc * sinW;
-      vy = 2.2 * 2.0 * wc * Math.cos(2.0 * wc * t);
-      vz = 5.0 * wc * cosW;
-      roll = 0.20 + 0.06 * Math.sin(3.0 * wc * t);
-    } else {
-      // 6 Contact: stationary hover at the edge of the node/sonar network
-      var wk = 0.55;
-      px = 6.8 + 0.35 * Math.sin(0.6 * wk * t);
-      py = -1.6 + 0.45 * Math.sin(wk * t);
-      pz = -22.0 + 0.25 * Math.cos(0.8 * wk * t);
-      vx = 0.35 * 0.6 * wk * Math.cos(0.6 * wk * t);
-      vy = 0.45 * wk * Math.cos(wk * t);
-      vz = -0.25 * 0.8 * wk * Math.sin(0.8 * wk * t);
-      roll = -0.08 + 0.04 * Math.cos(0.7 * wk * t);
-      this._dockLookAt.set(0, 0, -22.0);
-      hasExplicitLookAt = true;
     }
+
+    var depth = 22.0;
+    var halfH = depth * 0.5773502691896257; // tan(60deg / 2)
+    var halfW = halfH * (vw / vh);
+    var baseX = ((cx / vw) * 2.0 - 1.0) * halfW;
+    var baseY = (1.0 - (cy / vh) * 2.0) * halfH;
+
+    // Gentle idle hover in the top-left slot
+    var px = baseX + 0.08 * Math.sin(t * 0.9);
+    var py = baseY + 0.14 * Math.sin(t * 1.45);
+    var pz = -depth + 0.10 * Math.cos(t * 1.1);
+    var vx = 0.08 * 0.9 * Math.cos(t * 0.9);
+    var vy = 0.14 * 1.45 * Math.cos(t * 1.45);
+    var vz = -0.10 * 1.1 * Math.sin(t * 1.1);
+
+    // Perspective-compensated dorsal 3/4 profile pointing cleanly right along the header:
+    // Because the camera at (0,0,0) looks UP at py > 0, positive roll around +X tilts the dorsal
+    // top (+Y) forward toward the camera (+Z), showing the sculpted top hull instead of the belly.
+    var camElev = Math.atan2(py, Math.max(1.0, -pz));
+    var aimDx = 6.0;
+    var aimDz = -1.2;
+    var aimDy = (py / Math.max(1.0, -pz)) * (-aimDz); // keep nose level horizontally in screen space
 
     this._dockPos.set(px, py, pz);
     this._dockVel.set(vx, vy, vz);
-
-    if (!hasExplicitLookAt) {
-      this._dockDir.copy(this._dockVel);
-      if (this._dockDir.lengthSq() > 1e-6) {
-        this._dockDir.normalize().multiplyScalar(6.0);
-      } else {
-        this._dockDir.set(0, 0, -6.0);
-      }
-      this._dockLookAt.copy(this._dockPos).add(this._dockDir);
-    }
-
-    this._dockPose.roll = roll;
+    this._dockLookAt.set(px + aimDx, py + aimDy, pz + aimDz);
+    this._dockPose.roll = camElev + 0.42 + 0.04 * Math.sin(t * 1.1);
+    this._dockPose.scale = vw <= 760 ? 0.44 : 0.58;
     return this._dockPose;
   };
 
@@ -587,6 +514,24 @@
       this._hasPrevPosition = true;
     }
     this._hasExplicitVelocity = false;
+
+    // 0b. Crisp 360-degree barrel roll + thruster pulse when clicked on Home
+    var rollBoost = 0;
+    if (this._barrelRollTime >= 0) {
+      this._barrelRollTime += step;
+      var uRoll = clamp(this._barrelRollTime / this._barrelRollDur, 0, 1);
+      var easeRoll = uRoll < 0.5
+        ? 4.0 * uRoll * uRoll * uRoll
+        : 1.0 - Math.pow(-2.0 * uRoll + 2.0, 3.0) * 0.5;
+      this._barrelRollAngle = easeRoll * Math.PI * 2.0;
+      rollBoost = Math.sin(uRoll * Math.PI);
+      thrusterPower = clamp(Math.max(thrusterPower, 0.25 + rollBoost * 0.62), 0, 1);
+      sonarPulse = clamp(Math.max(sonarPulse, rollBoost * 0.72), 0, 1);
+      if (uRoll >= 1.0) {
+        this._barrelRollTime = -1;
+        this._barrelRollAngle = 0;
+      }
+    }
 
     // 1. Update Fresnel & shader uniforms
     this._uniforms.uTime.value = time;

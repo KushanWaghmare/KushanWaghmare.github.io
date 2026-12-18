@@ -32,7 +32,7 @@ const CORE_SCRIPTS = [
 
 const STAGE_SCRIPTS = [
   '/shared/simulations/stages/StageManager.js',
-  '/shared/simulations/stages/RiemannZetaStage.js',
+  '/shared/simulations/stages/ResearchManifoldStage.js',
   '/shared/simulations/stages/KerrBlackHoleStage.js',
   '/shared/simulations/stages/EarthMoonStage.js',
   '/shared/simulations/hyperspace/HyperspaceEngine.js',

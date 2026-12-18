@@ -466,6 +466,8 @@
         this._shipNdc = (root.THREE && typeof root.THREE.Vector3 === "function") ? new root.THREE.Vector3() : null;
 
         this._listeners = [];
+        this._brandHovered = false;
+        this._brandHoverBlend = 0.0;
         this.canvas = null;
         this.renderer = null;
         this.scene = null;
@@ -598,11 +600,11 @@
         // Precompute exact launch orientation pointing nose toward (0, 0, -infinity)
         this._launchTargetQuat = this._computeLookAtQuat(this._launchAnchor, this._lookVanish);
 
-        // Clean metallic hull lighting
-        var amb = new THREE.AmbientLight(0x94a3b8, 0.55);
-        var key = new THREE.DirectionalLight(0xe2f1ff, 1.35);
+        // Clean metallic hull lighting (boosted key & rim so docked emblem pops cleanly)
+        var amb = new THREE.AmbientLight(0x9fb2cc, 0.68);
+        var key = new THREE.DirectionalLight(0xeef6ff, 1.55);
         key.position.set(6, 10, 8);
-        var rim = new THREE.DirectionalLight(0x38bdf8, 0.75);
+        var rim = new THREE.DirectionalLight(0x38bdf8, 0.95);
         rim.position.set(-8, -4, -10);
         this.scene.add(amb);
         this.scene.add(key);
@@ -619,6 +621,9 @@
         if (typeof CraftCtor === "function") {
             this.spacecraft = new CraftCtor(this.scene);
             this.spacecraft.setVisible(false);
+            if (typeof document !== "undefined" && document.documentElement) {
+                document.documentElement.classList.add("has-docked-ship");
+            }
         }
         if (typeof AudioCtor === "function") {
             this.audio = new AudioCtor();
@@ -654,6 +659,47 @@
                 self.spacecraft.setPointer(nx, ny);
             }
         }, { passive: true });
+
+        // Top-left docked spacecraft brand beacon: hover flare + Home warp / barrel roll on click
+        this._listen(document, "pointerover", function (e) {
+            if (e.target && e.target.closest && e.target.closest(".nav .brand")) {
+                self._brandHovered = true;
+            }
+        }, { passive: true });
+        this._listen(document, "pointerout", function (e) {
+            if (e.target && e.target.closest && e.target.closest(".nav .brand")) {
+                var rel = e.relatedTarget;
+                if (!rel || !rel.closest || !rel.closest(".nav .brand")) {
+                    self._brandHovered = false;
+                }
+            }
+        }, { passive: true });
+        this._listen(document, "focusin", function (e) {
+            if (e.target && e.target.closest && e.target.closest(".nav .brand")) {
+                self._brandHovered = true;
+            }
+        });
+        this._listen(document, "focusout", function (e) {
+            if (e.target && e.target.closest && e.target.closest(".nav .brand")) {
+                self._brandHovered = false;
+            }
+        });
+        this._listen(document, "click", function (e) {
+            if (!self.isHubActive()) return;
+            if (e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+            var brand = e.target && e.target.closest ? e.target.closest(".nav .brand") : null;
+            if (!brand) return;
+            e.preventDefault();
+            if (self.isTransitioning) return;
+            var activeIdx = (typeof window.KW === "object" && typeof window.KW._secIdx === "number")
+                ? window.KW._secIdx
+                : self.currentIndex;
+            if (activeIdx > 0) {
+                self.jumpToSection(0);
+            } else if (self.spacecraft && typeof self.spacecraft.triggerBarrelRoll === "function") {
+                self.spacecraft.triggerBarrelRoll();
+            }
+        }, { capture: true });
 
         // Hard input lock during transition + Space / Escape fast-forward escape hatch
         this._listen(window, "wheel", function (e) {
@@ -802,6 +848,9 @@
         }
         this.currentIndex = idx;
         this.targetIndex = idx;
+        if (typeof document !== "undefined" && document.documentElement) {
+            document.documentElement.dataset.shipHome = idx === 0 ? "true" : "false";
+        }
         if (!this.isTransitioning) {
             this.warpFactor = 0.0;
             if (sm && typeof sm.activate === "function") {
@@ -953,6 +1002,12 @@
                 var dockKey = self._getSectionSimKey(targetIdx) || self._getSectionId(targetIdx);
                 var dockPose = self.spacecraft.getEntryDockingPose(dockKey, self._orbitTime);
                 self.spacecraft.setPose(dockPose.position, dockPose.lookAt, dockPose.roll || 0.0, 0.0, dockPose.velocity);
+                if (typeof self.spacecraft.setScale === "function") {
+                    self.spacecraft.setScale(dockPose.scale || 0.58);
+                }
+                if (typeof document !== "undefined" && document.documentElement) {
+                    document.documentElement.dataset.shipHome = targetIdx === 0 ? "true" : "false";
+                }
             }
             self._setUiOpacity(1.0);
             self._setSimIngress(0.0, 1.0, 1.0);
@@ -1028,6 +1083,7 @@
 
         if (typeof document !== "undefined" && document.documentElement) {
             document.documentElement.classList.remove("hyperspace-active");
+            document.documentElement.dataset.shipHome = this.currentIndex === 0 ? "true" : "false";
         }
         this._setUiOpacity(null);
         this._setSimIngress(0.0, 1.0, 1.0);
@@ -1171,6 +1227,10 @@
                     } else {
                         this.spacecraft.setPose(posDep, this._lookVanish, bankRoll, 0.0, velDep);
                     }
+                    if (typeof this.spacecraft.setScale === "function") {
+                        var startDockScale = w <= 760 ? 0.44 : 0.58;
+                        this.spacecraft.setScale(lerp(startDockScale, 1.0, smoothstep(0.0, 0.85, uDep)));
+                    }
                 } else if (st.t < TIMELINE.HANDOFF_START) {
                     var vibX = st.vibrationAmp * Math.sin(st.t * 47.0);
                     var vibY = st.vibrationAmp * Math.cos(st.t * 53.0);
@@ -1178,6 +1238,9 @@
                     this._tmpPos.y = this._launchAnchor.y + vibY;
                     this._tmpPos.z = this._launchAnchor.z + st.lurchZ;
                     this.spacecraft.setPose(this._tmpPos, this._lookVanish, st.rollBuffetRad, 0.0, this._arrivalVel);
+                    if (typeof this.spacecraft.setScale === "function") {
+                        this.spacecraft.setScale(1.0);
+                    }
                 } else {
                     // 4.55s - 5.80s: Osculating Cubic Hermite Spline Handoff into destination orbit (including #intro)
                     var handoffDur = TIMELINE.TOTAL - TIMELINE.HANDOFF_START;
@@ -1211,6 +1274,9 @@
                     this._tmpLook.z = lerp(this._tmpTangentLook.z, dock.lookAt.z, blendLook);
                     var rollHand = lerp(0.0, dock.roll || 0.0, smoothstep(0.0, 1.0, uHand));
                     this.spacecraft.setPose(posHand, this._tmpLook, rollHand, 0.0, velHand);
+                    if (typeof this.spacecraft.setScale === "function") {
+                        this.spacecraft.setScale(lerp(1.0, dock.scale || 0.58, smoothstep(0.15, 1.0, uHand)));
+                    }
                 }
 
                 var cs = this._craftState;
@@ -1253,6 +1319,18 @@
             this.engine.update(dt, idleEng);
         }
 
+        var hoverTarget = this._brandHovered ? 1.0 : 0.0;
+        this._brandHoverBlend += (hoverTarget - this._brandHoverBlend) * clamp(dt * 7.5, 0.0, 1.0);
+        if (typeof window.KW === "object" && typeof window.KW._secIdx === "number" && window.KW._secIdx !== this.currentIndex) {
+            this.currentIndex = window.KW._secIdx;
+        }
+        if (typeof document !== "undefined" && document.documentElement) {
+            var wantHome = this.currentIndex === 0 ? "true" : "false";
+            if (document.documentElement.dataset.shipHome !== wantHome) {
+                document.documentElement.dataset.shipHome = wantHome;
+            }
+        }
+
         if (this.spacecraft) {
             var curSimOrId = this._getSectionSimKey(this.currentIndex) || this._getSectionId(this.currentIndex);
             var curKey = normalizeDomainKey(curSimOrId);
@@ -1261,15 +1339,20 @@
             var sonar = curKey === "contact"
                 ? Math.pow(Math.max(0.0, Math.sin(this._orbitTime * 1.45)), 8.0)
                 : 0.0;
+            var hoverPitch = -0.07 * this._brandHoverBlend;
+            var hoverRoll = 0.05 * this._brandHoverBlend;
 
-            this.spacecraft.setPose(dockPose.position, dockPose.lookAt, dockPose.roll || 0.0, 0.0, dockPose.velocity);
+            this.spacecraft.setPose(dockPose.position, dockPose.lookAt, (dockPose.roll || 0.0) + hoverRoll, hoverPitch, dockPose.velocity);
+            if (typeof this.spacecraft.setScale === "function") {
+                this.spacecraft.setScale(dockPose.scale || 0.58);
+            }
             var idleCraft = this._craftState;
             idleCraft.time = this._orbitTime;
             idleCraft.tunnelRimIntensity = 0.0;
             idleCraft.domainLightIntensity = 1.0;
             idleCraft.domainAmbientColor = curColor;
-            idleCraft.thrusterPower = curKey === "math" ? 0.34 : 0.08;
-            idleCraft.sonarPulse = sonar;
+            idleCraft.thrusterPower = lerp(0.10, 0.58, this._brandHoverBlend);
+            idleCraft.sonarPulse = Math.max(sonar, this._brandHoverBlend * 0.35);
             idleCraft.enablePointerBanking = true;
             this.spacecraft.update(dt, idleCraft);
         }
@@ -1301,6 +1384,8 @@
         if (typeof document !== "undefined" && document.documentElement) {
             document.documentElement.classList.remove("hyperspace-active");
             document.documentElement.classList.remove("hyperspace-reduced-fade");
+            document.documentElement.classList.remove("has-docked-ship");
+            delete document.documentElement.dataset.shipHome;
         }
 
         if (this.engine && typeof this.engine.dispose === "function") this.engine.dispose();
